@@ -37,13 +37,32 @@ def inject_custom_css() -> None:
         #MainMenu {visibility: hidden;}
         footer {visibility: hidden;}
         header[data-testid="stHeader"] {
-            background: rgba(7, 11, 20, 0.72);
+            background: rgba(7, 11, 20, 0.85);
             backdrop-filter: blur(12px);
-            border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+        }
+        header[data-testid="stHeader"] button,
+        button[data-testid="stExpandSidebarButton"],
+        button[data-testid="collapsedControl"] {
+            color: #F8FAFC !important;
         }
         section[data-testid="stSidebar"] {
             background: linear-gradient(180deg, #0B1222 0%, #070B14 100%);
             border-right: 1px solid rgba(148, 163, 184, 0.14);
+        }
+        .top-nav-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #38BDF8;
+            margin-bottom: 0.35rem;
+        }
+        @media (max-width: 768px) {
+            .page-hero { padding: 0.95rem 1.0rem; }
+            .hero-title { font-size: 1.2rem; }
+            .kpi-card { min-height: 100px; padding: 0.85rem 0.9rem; margin-bottom: 0.5rem; }
+            .kpi-value { font-size: 1.24rem; }
         }
         .brand-box {
             padding: 0.55rem 0.65rem 0.95rem 0.65rem;

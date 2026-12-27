@@ -29,12 +29,12 @@ def main() -> None:
             sys.exit(1)
         print(f"  [PASS] {p} (0 exceptions)")
 
-    # Start live server, probe health endpoint, and cleanly stop in the same process
+    # Start live server FROM REPOSITORY ROOT (matches Streamlit Community Cloud), probe health, and stop
     proc = subprocess.Popen(
         [
             str(STREAMLIT_EXE),
             "run",
-            str(APP_PATH),
+            "M5_DASHBOARD/app.py",
             "--server.port",
             "8511",
             "--server.headless",
@@ -42,6 +42,7 @@ def main() -> None:
             "--server.address",
             "127.0.0.1",
         ],
+        cwd=str(DASHBOARD_DIR.parent),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )

@@ -777,8 +777,88 @@ class ZipttoDataEngine:
             ]
         )
 
-        # Loss-making cities summary
+        # Loss-making cities summary & order-level unprofitable night orders audit
         city_loss = self.city_performance_table(post, LAUNCH_DATE, DATASET_END_DATE)
+
+        sn_order_counts = (
+            post_night.groupby(["store_id", "order_date"]).size().rename("sn_orders")
+        )
+        pn_audit = post_night.merge(
+            sn_order_counts, on=["store_id", "order_date"], how="left"
+        )
+        pn_audit["alloc_store_cost"] = self.night_store_cost / pn_audit["sn_orders"]
+        pn_audit["order_net_cm"] = pn_audit["variable_margin"] - pn_audit["alloc_store_cost"]
+        pn_audit["is_unprofitable_net"] = pn_audit["order_net_cm"] < 0
+        pn_audit["is_unprofitable_var"] = pn_audit["variable_margin"] < 0
+
+        unprof_net_cnt = int(pn_audit["is_unprofitable_net"].sum())
+        unprof_var_cnt = int(pn_audit["is_unprofitable_var"].sum())
+        total_night_cm = float(pn_audit["variable_margin"].sum()) - total_fixed
+
+        unprof_city_rows = []
+        for city in self.cities:
+            csub = pn_audit[pn_audit["city"] == city]
+            cn = len(csub)
+            cu_net = int(csub["is_unprofitable_net"].sum())
+            cu_var = int(csub["is_unprofitable_var"].sum())
+            c_fixed = int(((night_stores["city"] == city)).sum()) * len(launch_dates) * self.night_store_cost
+            c_cm = float(csub["variable_margin"].sum()) - c_fixed
+            unprof_city_rows.append(
+                {
+                    "City": city,
+                    "Night Orders": cn,
+                    "Unprofitable Orders (Net CM < 0)": cu_net,
+                    "Unprofitable Share (%)": round(cu_net / cn * 100.0, 2) if cn > 0 else 0.0,
+                    "Var-Negative Orders (Pre-Fixed)": cu_var,
+                    "Avg Alloc. Store Cost (₹)": round(c_fixed / cn, 2) if cn > 0 else 0.0,
+                    "Night CM / Order (₹)": round(c_cm / cn, 2) if cn > 0 else 0.0,
+                    "Total Night CM (₹)": round(c_cm, 2),
+                }
+            )
+        unprofitable_by_city = (
+            pd.DataFrame(unprof_city_rows)
+            .sort_values("Night CM / Order (₹)")
+            .reset_index(drop=True)
+        )
+
+        worst_orders_sample = (
+            pn_audit.sort_values("order_net_cm")
+            .head(25)[
+                [
+                    "order_id",
+                    "city",
+                    "store_id",
+                    "order_date",
+                    "order_hour_ist",
+                    "experiment_group",
+                    "gmv",
+                    "discount",
+                    "delivery_fee",
+                    "variable_margin",
+                    "alloc_store_cost",
+                    "order_net_cm",
+                ]
+            ]
+            .rename(
+                columns={
+                    "order_id": "Order ID",
+                    "city": "City",
+                    "store_id": "Store ID",
+                    "order_date": "Date (IST)",
+                    "order_hour_ist": "Hour (IST)",
+                    "experiment_group": "Group",
+                    "gmv": "GMV (₹)",
+                    "discount": "Discount (₹)",
+                    "delivery_fee": "Delivery Fee (₹)",
+                    "variable_margin": "Var. Margin (₹)",
+                    "alloc_store_cost": "Store Cost Share (₹)",
+                    "order_net_cm": "Order Net CM (₹)",
+                }
+            )
+            .reset_index(drop=True)
+        )
+        for col in ["GMV (₹)", "Discount (₹)", "Delivery Fee (₹)", "Var. Margin (₹)", "Store Cost Share (₹)", "Order Net CM (₹)"]:
+            worst_orders_sample[col] = worst_orders_sample[col].round(2)
 
         return {
             "total_store_nights": int(len(store_nights_df)),
@@ -790,6 +870,15 @@ class ZipttoDataEngine:
             "rider_cost_24h": full_24,
             "cost_drivers": cost_drivers,
             "city_loss_table": city_loss,
+            "total_night_orders": int(tot_n),
+            "total_night_cm": total_night_cm,
+            "night_cm_per_order": total_night_cm / tot_n if tot_n > 0 else 0.0,
+            "unprofitable_orders_net_count": unprof_net_cnt,
+            "unprofitable_orders_net_pct": (unprof_net_cnt / tot_n * 100.0) if tot_n > 0 else 0.0,
+            "unprofitable_orders_var_count": unprof_var_cnt,
+            "unprofitable_orders_var_pct": (unprof_var_cnt / tot_n * 100.0) if tot_n > 0 else 0.0,
+            "unprofitable_by_city": unprofitable_by_city,
+            "worst_orders_sample": worst_orders_sample,
         }
 
     def experiment_readout(self) -> Dict[str, Any]:
@@ -825,6 +914,7 @@ class ZipttoDataEngine:
 
         night_ord_u = post_night.groupby("customer_id").size().reindex(ea["customer_id"], fill_value=0).values
         night_gmv_u = post_night.groupby("customer_id")["gmv"].sum().reindex(ea["customer_id"], fill_value=0.0).values
+        night_rev_u = post_night.groupby("customer_id")["net_revenue"].sum().reindex(ea["customer_id"], fill_value=0.0).values
         night_vm_u = post_night.groupby("customer_id")["variable_margin"].sum().reindex(ea["customer_id"], fill_value=0.0).values
         day_ord_u = post_day.groupby("customer_id").size().reindex(ea["customer_id"], fill_value=0).values
         day_gmv_u = post_day.groupby("customer_id")["gmv"].sum().reindex(ea["customer_id"], fill_value=0.0).values
@@ -835,11 +925,14 @@ class ZipttoDataEngine:
         fd_buyers_ord = night_ord_u[fd_mask & (night_ord_u > 0)]
         ct_buyers_ord = night_ord_u[ct_mask & (night_ord_u > 0)]
 
-        # Incremental orders & total financial impact on FD arm
+        # Incremental orders, net revenue & total contribution margin impact on FD arm
         fd_orders_tot = int(night_ord_u[fd_mask].sum())
         ct_orders_tot = int(night_ord_u[ct_mask].sum())
         ctrl_rate = ct_orders_tot / n_ct
         incremental_orders = fd_orders_tot - (n_fd * ctrl_rate)
+        fd_rev_tot = float(night_rev_u[fd_mask].sum())
+        ct_rev_per_u = float(night_rev_u[ct_mask].mean())
+        total_revenue_impact_inr = fd_rev_tot - (n_fd * ct_rev_per_u)
         fd_vm_tot = float(night_vm_u[fd_mask].sum())
         ct_vm_per_u = float(night_vm_u[ct_mask].mean())
         total_margin_impact_inr = fd_vm_tot - (n_fd * ct_vm_per_u)
@@ -850,6 +943,8 @@ class ZipttoDataEngine:
             ("Order Frequency (Orders / Night Buyer)", "Cond.", fd_buyers_ord, ct_buyers_ord),
             ("Night Repeat Rate (≥2 / Buyer)", "Cond.", (fd_buyers_ord >= 2).astype(float), (ct_buyers_ord >= 2).astype(float)),
             ("Night AOV (GMV / Order)", "Cond.", fd_night_df["gmv"].values, ct_night_df["gmv"].values),
+            ("Night Net Revenue / Order", "Cond.", fd_night_df["net_revenue"].values, ct_night_df["net_revenue"].values),
+            ("Night Net Revenue / Assigned User", "ITT", night_rev_u[fd_mask], night_rev_u[ct_mask]),
             ("Night Var. Margin / Order", "Cond.", fd_night_df["variable_margin"].values, ct_night_df["variable_margin"].values),
             ("Night Var. Margin / Assigned User", "ITT", night_vm_u[fd_mask], night_vm_u[ct_mask]),
             ("Night GMV / Assigned User", "ITT", night_gmv_u[fd_mask], night_gmv_u[ct_mask]),
@@ -929,6 +1024,7 @@ class ZipttoDataEngine:
             "fd_orders_tot": fd_orders_tot,
             "ct_orders_tot": ct_orders_tot,
             "incremental_orders": incremental_orders,
+            "total_revenue_impact_inr": total_revenue_impact_inr,
             "total_margin_impact_inr": total_margin_impact_inr,
             "effects": effects_df,
             "weekly": weekly_df,

@@ -48,18 +48,17 @@ Run automated verification tests:
 
 ## Public Deployment (Streamlit Community Cloud)
 
-1. **Data Privacy Check First:** Confirm that the Zippto Night Owl v1.1 competition dataset is permitted to be published in your public GitHub repository (it is a synthetic competition dataset with anonymized IDs `C000000`–`C041999`; never commit private or PII data).
-2. **File Size Note:** `DATA/CLEAN/Cleaned_orders_delivered.csv` (~47 MB) is under GitHub's 100 MB file limit. Keep `DATA/CLEAN/` and `DATA/RAW/cost_sheet.json` in your repo (you may optionally exclude `DATA/RAW/orders.csv` if desired; `data_engine.py` handles its optional absence gracefully on cloud).
-3. **Push to GitHub:** Commit `ZIPTTO_PROJECT` (ensure `.env` and `.venv/` remain ignored via `.gitignore`).
-4. **Deploy on [share.streamlit.io](https://share.streamlit.io):**
-   - **Repository:** `<your-github-username>/ZIPTTO_PROJECT`
-   - **Branch:** `main`
-   - **Main file path:** `M5_DASHBOARD/app.py`
-   - **Python version:** `3.11` or `3.13`
-5. **Configure Secrets (Never Hardcode Keys):** In Streamlit Cloud → *App Settings → Secrets*, paste:
+- **Live Public URL:** https://zippto-night-owl.streamlit.app/
+- **Repository:** `Neha-codes24/zippto-night-owl`
+- **Branch:** `main`
+- **Main file path:** `M5_DASHBOARD/app.py`
+
+### Notes
+1. **Data Connection:** Automatically resolves `data/CLEAN/` (or `DATA/CLEAN/` / `M1_Data_Quality/CLEAN/`) and `data/raw/cost_sheet.json` from the repository root on both Linux (Streamlit Cloud) and Windows.
+2. **Navigation:** Includes both full **Sidebar Navigation** and a synchronized **Top Quick-Navigation Bar** so all 5 core modules (`Main Analytics Dashboard`, `AI CFO Assistant`, `Night Loss Detector`, `Free Delivery Experiment Analyzer`, `What-If Simulator`) plus `City-Wise Intelligence`, `AI Business Insights`, and `12 Questions (Live SQL)` remain accessible on phones and laptops even when the sidebar is collapsed.
+3. **Configure Secrets (Optional, Never Hardcode Keys):** In Streamlit Cloud → *App Settings → Secrets*, paste:
    ```toml
    GEMINI_API_KEY = "your-gemini-api-key"
    GEMINI_MODEL = "gemini-2.5-flash"
    ```
-   *(Or `OPENAI_API_KEY = "sk-..."`.)*
-6. **Verify Live URL:** Open the deployed public URL, verify KPI cards match `M3` ground truth (`316,981` delivered orders, `-₹21.52` night CM/order, `+₹97.17` day CM/order), and test at least 3 CFO questions in **Ask Zippto AI**.
+   *(Or `OPENAI_API_KEY = "sk-..."`. Without an API key, Ask Zippto AI automatically runs in Verified Grounded Fallback mode using live dataset calculations.)*

@@ -1,7 +1,7 @@
 # ZIPTTO INTELLIGENCE — Automated Verification & Test Report
 
-- **Generated:** 2026-12-27 16:49:38
-- **Total Checks Executed:** `35` (`35` PASSED, `0` FAILED)
+- **Generated:** 2026-12-27 17:06:59
+- **Total Checks Executed:** `37` (`37` PASSED, `0` FAILED)
 - **Source Integrity:** Connected read-only to existing `DATA/CLEAN` & `DATA/RAW/cost_sheet.json` (0 dummy records).
 
 ## 1. Connected Dataset Validation
@@ -39,12 +39,14 @@
 | Night Repeat Rate (Q8) | **PASS** | 85.72% |
 | Refund Rate Night vs Day (Q9) | **PASS** | Night 2.72% vs Day 1.81% |
 | Loss Detector: 896 store-nights & zero-order audit | **PASS** | 896 audited, 0 zero-order |
-| Experiment: SRM, pooled lift & W16 novelty decay | **PASS** | SRM p=0.339, pooled +14.85%, W16 -0.03% |
+| Loss Detector: unprofitable night orders audited | **PASS** | 20,540 (70.0%) net unprofitable; 3,992 var-neg |
+| Experiment: SRM, pooled lift, net revenue & W16 novelty decay | **PASS** | SRM p=0.339, ord +14.85%, rev ₹-6.20/u, W16 -0.03% |
 | 4-Week Demand Forecast | **PASS** | W17-W20 = 14,254 orders |
 | City Recommendations & Executive Insights | **PASS** | 4 city recs, 6 executive insights |
 | Simulator: Rider cost +10% lowers CM | **PASS** | Delta 8-wk = ₹-646,099 |
 | Simulator: Rider cost -5% improves CM | **PASS** | Delta 8-wk = ₹+363,058 |
-| Simulator: CFO turnaround turns Night profitable | **PASS** | Sim 8-wk CM = +₹105,772 |
+| Simulator: Discount -30% lifts projected Net Revenue & CM | **PASS** | Proj Rev = ₹3,491,718, Proj CM = ₹-344,165 |
+| Simulator: CFO turnaround turns Night profitable | **PASS** | Sim 8-wk CM = +₹105,772, Proj Rev = ₹2,291,408 |
 | Simulator: Broad 28-store expansion worsens loss | **PASS** | 28-store CM = ₹-1,298,348 |
 
 ## 3. AI Business Assistant Verification (12 Questions Tested)
@@ -57,7 +59,7 @@
 | 4 | Which hour has the highest rider cost? | Cleaned_cost_rider_by_hour + Cleaned_orders_delivered | Hours 00–03 IST = ₹58.00/order (+70.6% vs ₹34.00 day; 29,343 night orders = ₹17,01,894 spend) | **1. Direct Conclusion:** Hours **00:00–03:59 IST** (hours `[0, 1, 2, 3]`) tie for the highest rider cost at **`₹58.00/order`**, which is **`+70.6%`** a... | **PASS** |
 | 5 | Is free delivery increasing customer retention? | Cleaned_experiment_assignment + Cleaned_orders_delivered (Q12) | Pooled repeat +4.85 pp (88.11% vs 83.26%), but W16 lift = -0.03% (p=0.994); ITT margin -₹12.48/user | **1. Direct Conclusion:** **Only temporarily (novelty effect) — and at severe margin loss.** Pooled night repeat rate rose `+4.85 pp` (`88.11%` vs `83.2... | **PASS** |
 | 6 | Which city has the highest repeat rate? | Cleaned_orders_delivered (since launch, Q8 by city) | Overall & Night repeat computed live across all 4 cities (platform night repeat 85.72%) | **1. Direct Conclusion:** Since launch, **Mumbai** has the highest overall repeat rate (**`85.02%`**), while **Mumbai** has the highest **night** repeat... | **PASS** |
-| 7 | How much contribution margin are we making per order? | Cleaned_orders_delivered + cost_rider_by_hour + cost_sheet (Q6) | Blended +₹77.12/ord; Night -₹21.52/ord vs Day +₹97.17/ord | **1. Direct Conclusion:** Blended contribution margin is **`₹+77.13/order`** (`₹1.34 Cr` total), masking a sharp split between profitable **Day orders (... | **PASS** |
+| 7 | How much contribution margin are we making per order? | Cleaned_orders_delivered + cost_rider_by_hour + cost_sheet (Q6) | Blended +₹77.12/ord; Night -₹21.52/ord vs Day +₹97.17/ord | **1. Direct Conclusion:** Blended contribution margin is **`₹+77.13/order`** (`₹1.34 Cr` total) on **`₹2.34 Cr` Net Revenue** across **`37,580` active c... | **PASS** |
 | 8 | What happens if rider costs increase by 10%? | Cleaned_orders_delivered + Cleaned_cost_rider_by_hour + simulator | Night CM shifts -₹21.52 -> -₹27.32/ord (-₹1,70,189); Day +₹97.17 -> +₹93.69/ord; Total -₹6,72,775/8 wks | **1. Direct Conclusion:** A **+10.0% rider cost change** alters total 8-week contribution margin by **`-₹6.73 L`** (`-₹43.85 L` annualized), shifting Ni... | **PASS** |
 | 9 | Should we expand night delivery? | Cleaned_orders_delivered + cleaned_stores + simulator (28 stores) | No — expanding 16 -> 28 stores worsens 8-wk night CM; selective 8-store BLR+MUM flips profitable | **1. Direct Conclusion:** **No — do NOT expand night delivery broadly right now.** Expanding from 16 to all 28 stores worsens 8-week losses to **`-₹12.9... | **PASS** |
 | 10 | Which business area needs immediate attention? | Full Night Loss Detector + Experiment + Simulator | Free delivery (-₹2.63L), Gurugram/Hyderabad (83.8% loss), NIGHT15 promo & 2.72% night refund rate | **1. Direct Conclusion:** Night delivery loses **`₹-21.52/order`** (**`₹-631,513`** over 8 weeks vs Day **`+₹97.17/order`**) due to **four compounding l... | **PASS** |

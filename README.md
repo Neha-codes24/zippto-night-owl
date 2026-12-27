@@ -1,7 +1,9 @@
 # Zippto Night Owl — Analytics & Strategic Decision Project
 
 **Challenge:** India AI Open 2026 — Data Analyst (Gen AI) Internship Challenge (AccioJob)  
-**Scope Completed:** M2 (Unit Economics), M3 (12 Business Questions), M4 (Experiment Readout), M6 (One-Page CFO Memo), M7 (AI Judgment), and Bonus Analysis (Bonus A & Bonus B). *(Separate M1 and M5 deliverables are intentionally skipped per project scope; internal data cleaning & validation are automated and documented in [`data/prepare_data.py`](data/prepare_data.py) and [`Final_Submission/methodology.md`](Final_Submission/methodology.md).)*
+**Scope Completed:** M1 (Data Quality & Cleaning), M2 (Unit Economics), M3 (12 Business Questions), M4 (Experiment Readout), **M5 (Interactive AI Business Decision Dashboard)**, M6 (One-Page CFO Memo), M7 (AI Judgment), and Bonus Analysis (Bonus A & Bonus B).  
+**Live Public Dashboard:** https://zippto-night-owl.streamlit.app/  
+**GitHub Repository:** https://github.com/Neha-codes24/zippto-night-owl
 
 ---
 
@@ -49,6 +51,17 @@ OWL/
 │   ├── experiment_analysis.ipynb             # Full statistical readout (Delta-method, Welch, CUPED, novelty)
 │   ├── experiment_results.csv                # Complete 7-metric statistical summary with 95% CIs & p-values
 │   └── M4_Experiment_Readout.pdf             # Executive M4 statistical readout PDF
+│
+├── M5_DASHBOARD/
+│   ├── app.py                                # Main Streamlit Cloud entry point (all 5 core modules + 3 views)
+│   ├── config.py                             # Project-relative path resolver (Linux & Windows safe) & secret loader
+│   ├── data_engine.py                        # Single-source Pandas + in-memory SQLite engine (data/CLEAN & data/raw)
+│   ├── ai_assistant.py                       # AI CFO Assistant (Gemini/OpenAI API + verified grounded fallback)
+│   ├── simulator.py                          # Order-level What-If Simulator (fees, discounts, costs, demand, stores)
+│   ├── insights.py                           # Calculated city recommendations & executive insights
+│   ├── charts.py                             # Responsive dark SaaS theme & Plotly visualizations
+│   ├── requirements.txt                      # Dashboard dependencies
+│   └── tests/                                # Automated backend, AI & 8-page Streamlit UI verification suite
 │
 ├── M6_CFO_Memo/
 │   └── CFO_Memo.pdf                          # Strictly one-page CFO Decision Memo
@@ -99,9 +112,40 @@ All dependencies listed in `requirements.txt` are pure standard scientific Pytho
 
 ---
 
-## 5. Deliverable Quick-Index
+## 5. Interactive Dashboard (`M5_DASHBOARD`) & Live Deployment
+
+The live Streamlit platform (**https://zippto-night-owl.streamlit.app/**) connects read-only to the cleaned datasets in `data/CLEAN/` and `data/raw/cost_sheet.json` (zero dummy data) with synchronized **Sidebar + Top Quick Navigation** (works smoothly on both phones and laptops):
+
+1. **Main Analytics Dashboard** — Delivered orders, Net GMV, Net Revenue, Active Customers, AOV, On-Time Delivery, Refund Rate, Contribution Margin, interactive filters (period, cities, daypart, experiment arm), weekly trends, Night vs. Day waterfall, and hourly drill-down.
+2. **AI CFO Assistant** — Interactive CFO chat grounded strictly in verified Python/SQL metrics with optional Google Gemini / OpenAI API synthesis (configured safely via `.env` or Streamlit Secrets) and automatic 7-part grounded fallback when no API key is set, plus live read-only `SELECT` SQL support.
+3. **Night Loss Detector** — Total night loss & unprofitable night orders audit (net & pre-fixed), city-level loss concentration, 16-store density vs. margin scatter, 24-hour rider cost profile, hourly utilization, and actionable loss-reduction insights.
+4. **Free Delivery Experiment Analyzer** — Full RCT comparison (`free_delivery` vs. `control`) across orders, Net Revenue, and Contribution Margin with SRM/AA validation, Bootstrap 95% CIs, weekly novelty decay (W9–W16), executive recommendation, daytime halo check, and 4-week demand forecast.
+5. **What-If Simulator** — Interactive sliders for delivery fees, free-delivery share, discounts, NIGHT15 policy, rider costs, store fixed costs, order volume changes, and city store footprint projecting both **Net Revenue** and **Contribution Margin**.
+6. **Additional Modules** — City-Wise Intelligence, AI Business Insights, and 12 Business Questions (Live SQLite Execution).
+
+### Run Dashboard Locally (From Repository Root)
+```powershell
+streamlit run M5_DASHBOARD/app.py
+```
+
+### Run Automated Dashboard Verification
+```powershell
+python M5_DASHBOARD/tests/test_suite.py
+python M5_DASHBOARD/tests/test_ui_pages.py
+```
+
+### Streamlit Community Cloud Configuration
+- **Repository:** `Neha-codes24/zippto-night-owl`
+- **Branch:** `main`
+- **Main file path:** `M5_DASHBOARD/app.py`
+- **Optional Secrets (App Settings → Secrets):** `GEMINI_API_KEY` / `OPENAI_API_KEY`
+
+---
+
+## 6. Deliverable Quick-Index
 | Deliverable | Location |
 |---|---|
+| Interactive AI Dashboard (M5) | `M5_DASHBOARD/app.py` · Live: https://zippto-night-owl.streamlit.app/ |
 | Unit Economics Report & Tables | `M2_Unit_Economics/M2_Unit_Economics_Report.pdf`, `*.csv`, `unit_economics.sql` |
 | 12 Business Questions Excel & Report | `M3_Business_Questions/answers_with_queries.xlsx`, `M3_Business_Questions_Report.pdf` |
 | Experiment Readout & Statistical Table | `M4_Experiment_Readout/M4_Experiment_Readout.pdf`, `experiment_results.csv` |

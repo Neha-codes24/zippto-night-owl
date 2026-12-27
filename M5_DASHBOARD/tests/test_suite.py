@@ -95,21 +95,25 @@ def main() -> None:
     ins = generate_executive_insights(engine, exp, loss, fc)
 
     check("Loss Detector: 896 store-nights & zero-order audit", loss["total_store_nights"] == 896 and loss["zero_order_store_nights_count"] == 0, "896 audited, 0 zero-order")
+    check("Loss Detector: unprofitable night orders audited", loss["unprofitable_orders_net_count"] > 0 and len(loss["unprofitable_by_city"]) == 4 and len(loss["worst_orders_sample"]) == 25, f"{loss['unprofitable_orders_net_count']:,} ({loss['unprofitable_orders_net_pct']:.1f}%) net unprofitable; {loss['unprofitable_orders_var_count']:,} var-neg")
     ord_eff = exp["effects"][exp["effects"]["Metric"] == "Night Orders / Assigned User"].iloc[0]
+    rev_eff = exp["effects"][exp["effects"]["Metric"] == "Night Net Revenue / Assigned User"].iloc[0]
     w16_lift = float(exp["weekly"].iloc[-1]["Order Lift (%)"])
-    check("Experiment: SRM, pooled lift & W16 novelty decay", exp["srm"]["p_value"] > 0.05 and abs(ord_eff["rel_lift_pct"] - 14.855) < 0.02 and abs(w16_lift) < 0.5, f"SRM p={exp['srm']['p_value']:.3f}, pooled +{ord_eff['rel_lift_pct']:.2f}%, W16 {w16_lift:+.2f}%")
+    check("Experiment: SRM, pooled lift, net revenue & W16 novelty decay", exp["srm"]["p_value"] > 0.05 and abs(ord_eff["rel_lift_pct"] - 14.855) < 0.02 and rev_eff["abs_diff"] < -5.0 and abs(w16_lift) < 0.5, f"SRM p={exp['srm']['p_value']:.3f}, ord +{ord_eff['rel_lift_pct']:.2f}%, rev ₹{rev_eff['abs_diff']:+.2f}/u, W16 {w16_lift:+.2f}%")
     check("4-Week Demand Forecast", abs(fc["total_4w_forecast"] - 14254) < 10, f"W17-W20 = {fc['total_4w_forecast']:,.0f} orders")
     check("City Recommendations & Executive Insights", len(recs) == 4 and len(ins) == 6, "4 city recs, 6 executive insights")
 
-    # Simulator checks: +10% rider cost, -5% rider cost, CFO turnaround, night expansion
+    # Simulator checks: +10% rider cost, -5% rider cost, -30% discount, CFO turnaround, night expansion
     sim_r10 = run_what_if_simulation(engine, rider_cost_change_pct=10.0, free_delivery_share_pct=50.0, scope_daypart="All Orders (Night + Day)")
     sim_rm5 = run_what_if_simulation(engine, rider_cost_change_pct=-5.0, free_delivery_share_pct=50.0, scope_daypart="All Orders (Night + Day)")
+    sim_disc = run_what_if_simulation(engine, discount_change_pct=-30.0, night_delivery_fee=25.0, free_delivery_share_pct=0.0, scope_daypart="Night Only")
     sim_cfo = run_what_if_simulation(engine, night_delivery_fee=25.0, free_delivery_share_pct=0.0, city_store_counts={"Bengaluru": 4, "Mumbai": 4, "Gurugram": 0, "Hyderabad": 0}, promo_policy="Gate NIGHT15 at MOV ≥ ₹599")
     sim_exp = run_what_if_simulation(engine, night_delivery_fee=25.0, free_delivery_share_pct=0.0, city_store_counts={c: 7 for c in engine.cities})
 
     check("Simulator: Rider cost +10% lowers CM", sim_r10["simulated"]["delta_8w"] < -600000, f"Delta 8-wk = ₹{sim_r10['simulated']['delta_8w']:+,.0f}")
     check("Simulator: Rider cost -5% improves CM", sim_rm5["simulated"]["delta_8w"] > 300000, f"Delta 8-wk = ₹{sim_rm5['simulated']['delta_8w']:+,.0f}")
-    check("Simulator: CFO turnaround turns Night profitable", sim_cfo["simulated"]["cm_8w"] > 100000, f"Sim 8-wk CM = +₹{sim_cfo['simulated']['cm_8w']:,.0f}")
+    check("Simulator: Discount -30% lifts projected Net Revenue & CM", sim_disc["simulated"]["rev_8w"] > 0 and sim_disc["simulated"]["cm_8w"] > sim_disc["actual"]["cm_8w"], f"Proj Rev = ₹{sim_disc['simulated']['rev_8w']:,.0f}, Proj CM = ₹{sim_disc['simulated']['cm_8w']:+,.0f}")
+    check("Simulator: CFO turnaround turns Night profitable", sim_cfo["simulated"]["cm_8w"] > 100000 and sim_cfo["simulated"]["rev_8w"] > 0, f"Sim 8-wk CM = +₹{sim_cfo['simulated']['cm_8w']:,.0f}, Proj Rev = ₹{sim_cfo['simulated']['rev_8w']:,.0f}")
     check("Simulator: Broad 28-store expansion worsens loss", sim_exp["simulated"]["cm_8w"] < sim_exp["actual"]["cm_8w"], f"28-store CM = ₹{sim_exp['simulated']['cm_8w']:+,.0f}")
 
     # 4. Test 12 Business Questions on Ask Zippto AI (All 10 CFO questions + Missing Data + Live SQL)

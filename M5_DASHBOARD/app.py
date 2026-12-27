@@ -9,7 +9,13 @@ Run locally:
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
+import sys
 from typing import Any, Dict
+
+_DASHBOARD_DIR = Path(__file__).resolve().parent
+if str(_DASHBOARD_DIR) not in sys.path:
+    sys.path.insert(0, str(_DASHBOARD_DIR))
 
 import pandas as pd
 import plotly.express as px
@@ -77,6 +83,31 @@ except FileNotFoundError as exc:
 
 ai_status = get_ai_status_label()
 
+PAGES = [
+    "Main Analytics Dashboard",
+    "AI CFO Assistant",
+    "Night Loss Detector",
+    "Free Delivery Experiment Analyzer",
+    "What-If Simulator",
+    "City-Wise Intelligence",
+    "AI Business Insights",
+    "12 Questions (Live SQL)",
+]
+
+if "active_page" not in st.session_state or st.session_state["active_page"] not in PAGES:
+    st.session_state["active_page"] = PAGES[0]
+
+
+def _sync_from_sidebar() -> None:
+    st.session_state["active_page"] = st.session_state["nav_sidebar"]
+
+
+def _sync_from_topnav() -> None:
+    chosen = st.session_state.get("nav_topnav")
+    if chosen in PAGES:
+        st.session_state["active_page"] = chosen
+
+
 # =============================================================================
 # SIDEBAR NAVIGATION & LIVE GLOBAL FILTERS
 # =============================================================================
@@ -92,18 +123,12 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    page = st.radio(
+    st.session_state["nav_sidebar"] = st.session_state["active_page"]
+    st.radio(
         "Navigation",
-        [
-            "Executive Dashboard",
-            "Ask Zippto AI (CFO Assistant)",
-            "City-Wise Intelligence",
-            "Night Delivery Loss Detector",
-            "Free Delivery Experiment",
-            "What-If Simulator",
-            "AI Business Insights",
-            "12 Questions (Live SQL)",
-        ],
+        PAGES,
+        key="nav_sidebar",
+        on_change=_sync_from_sidebar,
     )
 
     st.markdown("---")
@@ -149,13 +174,25 @@ with st.sidebar:
 df_filtered = engine.filter_delivered(start_date, end_date, selected_cities, selected_daypart, selected_exp_groups)
 kpis = engine.compute_kpis(df_filtered, start_date, end_date, selected_cities, selected_daypart, selected_exp_groups)
 
+# Always-visible top module switcher (synced with Sidebar for both phone & desktop)
+st.session_state["nav_topnav"] = st.session_state["active_page"]
+st.markdown('<div class="top-nav-label">◆ ZIPTTO INTELLIGENCE · Switch Module</div>', unsafe_allow_html=True)
+st.segmented_control(
+    "Switch Module",
+    options=PAGES,
+    key="nav_topnav",
+    on_change=_sync_from_topnav,
+    label_visibility="collapsed",
+)
+page = st.session_state["active_page"]
+
 
 # =============================================================================
-# 1. EXECUTIVE DASHBOARD (SECTION 5)
+# 1. MAIN ANALYTICS DASHBOARD (EXECUTIVE COMMAND CENTER)
 # =============================================================================
-if page == "Executive Dashboard":
+if page == "Main Analytics Dashboard":
     render_page_hero(
-        kicker="Section 5 · Executive Command Center",
+        kicker="Module 1 · Main Analytics Dashboard",
         title="ZIPTTO INTELLIGENCE — Live Executive Dashboard",
         desc=f"Window: {start_date.strftime('%d %b %Y')} – {end_date.strftime('%d %b %Y')} IST · Cities: {', '.join(selected_cities)} · Daypart: {selected_daypart} · Groups: {', '.join(selected_exp_groups)}",
         live_badge=f"Live Verified Data · {kpis['orders']:,} Delivered Orders",
@@ -170,15 +207,15 @@ if page == "Executive Dashboard":
 
     night, day = kpis["night"], kpis["day"]
 
-    # Row 1: 5 Primary Financial KPIs
+    # Row 1: 5 Primary Financial KPIs (Orders, GMV, Net Revenue, CM, CM/Order)
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
         render_kpi_card("Total Delivered Orders", f"{kpis['orders']:,}", f"{kpis['night_share_pct']:.2f}% Night", "neu", f"{night['orders']:,} night · {day['orders']:,} day")
     with c2:
         render_kpi_card("Net GMV", fmt_inr(kpis["net_gmv"]), f"-{fmt_inr(kpis['refund_gmv_abs'])} refunds", "warn", f"Gross {fmt_inr(kpis['gross_gmv'])}")
     with c3:
-        gap = (night["aov"] - day["aov"]) if (night["orders"] > 0 and day["orders"] > 0) else 0.0
-        render_kpi_card("Average Order Value", f"₹{kpis['aov']:,.2f}", f"Night ₹{night['aov']:.0f}" if night["orders"] > 0 else "Day Only", "neu", f"Day ₹{day['aov']:.0f} ({gap:+.0f})" if day["orders"] > 0 else "")
+        net_rev_po = kpis["net_revenue_total"] / kpis["orders"] if kpis["orders"] > 0 else 0.0
+        render_kpi_card("Net Revenue", fmt_inr(kpis["net_revenue_total"]), f"₹{net_rev_po:,.2f}/ord", "neu", "22% GM + Delivery Fees")
     with c4:
         render_kpi_card("Contribution Margin", fmt_inr(kpis["cm_total"]), "Profitable" if kpis["cm_total"] >= 0 else "Loss-Making", "pos" if kpis["cm_total"] >= 0 else "neg", f"Store cost: {fmt_inr(kpis['night_store_cost_total'])}")
     with c5:
@@ -186,18 +223,21 @@ if page == "Executive Dashboard":
 
     st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
-    # Row 2: Night vs Day, Repeat, On-Time, Refund
-    r1, r2, r3, r4 = st.columns(4)
+    # Row 2: Customers, AOV, Delivery Performance (On-Time), Refund Rate, Night vs Day
+    r1, r2, r3, r4, r5 = st.columns(5)
     with r1:
-        ntxt = f"₹{night['cm_per_order']:+.2f}" if night["orders"] > 0 else "N/A"
-        dtxt = f"₹{day['cm_per_order']:+.2f}" if day["orders"] > 0 else "N/A"
-        render_kpi_card("Night vs Day Performance", f"{ntxt} | {dtxt}", "Night Negative" if (night["orders"] > 0 and night["cm_per_order"] < 0) else "Positive", "neg" if (night["orders"] > 0 and night["cm_per_order"] < 0) else "pos", "CM/Order: Night vs Day")
+        render_kpi_card("Active Customers", f"{kpis['unique_customers']:,}", f"{kpis['repeat_rate_pct']:.2f}% Repeat", "pos", f"Night repeat {night['repeat_rate_pct']:.1f}%" if night["orders"] > 0 else "Day Only")
     with r2:
-        render_kpi_card("Customer Repeat Rate", f"{kpis['repeat_rate_pct']:.2f}%", f"Night {night['repeat_rate_pct']:.2f}%" if night["orders"] > 0 else "Day Only", "pos", f"{kpis['unique_customers']:,} unique customers")
+        gap = (night["aov"] - day["aov"]) if (night["orders"] > 0 and day["orders"] > 0) else 0.0
+        render_kpi_card("Average Order Value", f"₹{kpis['aov']:,.2f}", f"Night ₹{night['aov']:.0f}" if night["orders"] > 0 else "Day Only", "neu", f"Day ₹{day['aov']:.0f} ({gap:+.0f})" if day["orders"] > 0 else "")
     with r3:
         render_kpi_card("On-Time Delivery Rate", f"{kpis['on_time_pct']:.2f}%", f"Night {night['on_time_pct']:.1f}%" if night["orders"] > 0 else "Day Only", "pos" if kpis["on_time_pct"] >= 70 else "warn", f"Day {day['on_time_pct']:.1f}%" if day["orders"] > 0 else "")
     with r4:
         render_kpi_card("Refund Rate (% GMV)", f"{kpis['refund_rate_pct']:.2f}%", f"Night {night['refund_rate_pct']:.2f}%" if night["orders"] > 0 else "Day Only", "neg" if (night["orders"] > 0 and night["refund_rate_pct"] > 2.2) else "neu", f"Day {day['refund_rate_pct']:.2f}%" if day["orders"] > 0 else "")
+    with r5:
+        ntxt = f"₹{night['cm_per_order']:+.2f}" if night["orders"] > 0 else "N/A"
+        dtxt = f"₹{day['cm_per_order']:+.2f}" if day["orders"] > 0 else "N/A"
+        render_kpi_card("Night vs Day CM/Ord", f"{ntxt} | {dtxt}", "Night Negative" if (night["orders"] > 0 and night["cm_per_order"] < 0) else "Positive", "neg" if (night["orders"] > 0 and night["cm_per_order"] < 0) else "pos", "Night vs Day")
 
     st.markdown('<div class="section-hdr">Weekly Trends & Night vs. Day Unit Economics</div>', unsafe_allow_html=True)
     wk_df = engine.weekly_trend_table(df_filtered, start_date, end_date, selected_cities, selected_daypart, selected_exp_groups)
@@ -268,15 +308,21 @@ if page == "Executive Dashboard":
 
 
 # =============================================================================
-# 2. REAL AI BUSINESS DECISION ASSISTANT (SECTION 6)
+# 2. AI CFO ASSISTANT (ASK ZIPPTO AI)
 # =============================================================================
-elif page == "Ask Zippto AI (CFO Assistant)":
+elif page == "AI CFO Assistant":
     render_page_hero(
-        kicker="Section 6 · Real AI Business Decision Assistant",
+        kicker="Module 2 · AI CFO Assistant",
         title="Ask Zippto AI — Grounded CFO Decision Engine",
         desc="Natural-language questions (or direct SELECT SQL) routed to verified Python/SQL calculations on your existing ZIPTTO datasets and synthesized into 7-part executive answers.",
         live_badge=ai_status["label"],
     )
+
+    if ai_status["mode"] != "live":
+        st.info(
+            "**Verified Grounded Fallback Mode Active:** No Gemini/OpenAI API key is configured, so answers are generated directly by the built-in Python/SQL analytical engine with exact dataset metrics. "
+            "To enable optional LLM prose synthesis, add `GEMINI_API_KEY` or `OPENAI_API_KEY` in Streamlit Cloud → *App Settings → Secrets* (never commit keys to GitHub)."
+        )
 
     exp_d = get_experiment_data(engine)
     loss_d = get_loss_data(engine)
@@ -429,33 +475,66 @@ elif page == "City-Wise Intelligence":
 
 
 # =============================================================================
-# 4. NIGHT DELIVERY LOSS DETECTOR (SECTION 8)
+# 4. NIGHT LOSS DETECTOR
 # =============================================================================
-elif page == "Night Delivery Loss Detector":
+elif page == "Night Loss Detector":
     loss = get_loss_data(engine)
     render_page_hero(
-        kicker="Section 8 · Automated Loss Diagnostics",
+        kicker="Module 3 · Night Loss Detector",
         title="Night Delivery Loss Detector",
-        desc="Pinpoints loss-making cities, unprofitable hours, peak rider-cost periods, low-demand store-nights, zero-order store-nights, and primary cost drivers.",
-        live_badge=f"Audited {loss['total_store_nights']} Store-Nights (Zero-Order: {loss['zero_order_store_nights_count']})",
+        desc="Analyzes night-time business performance (00:00–03:59 IST), pinpoints unprofitable orders, loss-making cities & dark stores, peak rider-cost periods, and actionable cost levers.",
+        live_badge=f"Audited {loss['total_night_orders']:,} Night Orders · {loss['total_store_nights']} Store-Nights",
     )
 
     st_tbl = loss["store_table"]
     n_loss_stores = int((st_tbl["Total Night CM (₹)"] < 0).sum())
-    worst_st = st_tbl.iloc[0]
     best_st = st_tbl.iloc[-1]
     hr_tbl = loss["hourly_night_table"]
+    unprof_city = loss["unprofitable_by_city"]
+    worst_city = unprof_city.iloc[0]
+    second_worst = unprof_city.iloc[1]
+    top2_loss = float(worst_city["Total Night CM (₹)"] + second_worst["Total Night CM (₹)"])
+    top2_pct = (top2_loss / loss["total_night_cm"] * 100.0) if loss["total_night_cm"] != 0 else 0.0
 
-    l1, l2, l3, l4 = st.columns(4)
+    l1, l2, l3, l4, l5 = st.columns(5)
     with l1:
-        render_kpi_card("Loss-Making Night Stores", f"{n_loss_stores} / {len(st_tbl)}", f"Only {len(st_tbl)-n_loss_stores} Profitable", "neg", f"Best: {best_st['Store ID']} (₹{best_st['CM / Order (₹)']:+.2f})")
+        render_kpi_card("Total Night Loss (8 Wks)", fmt_inr(loss["total_night_cm"]), f"₹{loss['night_cm_per_order']:+.2f}/order", "neg", f"{loss['total_night_orders']:,} night orders")
     with l2:
-        render_kpi_card("Zero-Order Store-Nights", f"{loss['zero_order_store_nights_count']} / {loss['total_store_nights']}", "All 896 Active", "pos", f"Lowest single night: {int(loss['lowest_volume_store_nights'].iloc[0]['Night Orders'])} orders")
+        render_kpi_card("Unprofitable Night Orders", f"{loss['unprofitable_orders_net_count']:,}", f"{loss['unprofitable_orders_net_pct']:.1f}% of Night", "neg", f"{loss['unprofitable_orders_var_count']:,} ({loss['unprofitable_orders_var_pct']:.1f}%) pre-fixed")
     with l3:
-        render_kpi_card("Peak Rider Cost Window", "00:00–03:59", "₹58.00 / Order", "neg", "+70.6% vs ₹34 standard day")
+        render_kpi_card("Loss-Making Night Stores", f"{n_loss_stores} / {len(st_tbl)}", f"Only {len(st_tbl)-n_loss_stores} Profitable", "neg", f"Best: {best_st['Store ID']} (₹{best_st['CM / Order (₹)']:+.2f})")
     with l4:
+        render_kpi_card("Peak Rider Cost Window", "00:00–03:59", "₹58.00 / Order", "neg", "+70.6% vs ₹34 standard day")
+    with l5:
         hr3 = hr_tbl.iloc[-1]
         render_kpi_card("Lowest Demand Night Hour", hr3["Night Hour (IST)"], f"{hr3['Share of Night (%)']:.1f}% of Night", "warn", f"{hr3['Orders / Store-Hour']:.2f} ord/store-hr · {hr3['Refund Rate (%)']:.2f}% ref")
+
+    st.markdown('<div class="section-hdr">Actionable Loss-Reduction Insights</div>', unsafe_allow_html=True)
+    ai1, ai2, ai3 = st.columns(3)
+    with ai1:
+        render_insight_card({
+            "severity": "danger",
+            "category": "City Concentration",
+            "headline": f"{worst_city['City']} & {second_worst['City']} Drive {top2_pct:.1f}% of Night Losses",
+            "detail": f"{worst_city['City']} ({worst_city['Unprofitable Share (%)']:.1f}% unprofitable orders, ₹{worst_city['Night CM / Order (₹)']:+.2f}/ord) and {second_worst['City']} ({second_worst['Unprofitable Share (%)']:.1f}% unprofitable, ₹{second_worst['Night CM / Order (₹)']:+.2f}/ord) together lose {fmt_inr(top2_loss)} over 8 weeks.",
+            "action": "Pause night shifts in Hyderabad & Gurugram immediately to cut fixed store burn by ₹10.30L / 8 wks.",
+        })
+    with ai2:
+        render_insight_card({
+            "severity": "warn",
+            "category": "Unprofitable Order Drivers",
+            "headline": f"{loss['unprofitable_orders_net_count']:,} Orders Lose Money After Fixed Cost ({loss['unprofitable_orders_var_count']:,} Before Fixed)",
+            "detail": "Sub-scale orders in low-density shifts combined with ₹0 free-delivery orders and low-AOV NIGHT15 discounts push order-level net contribution negative.",
+            "action": "Reinstate the ₹25 delivery fee across 100% of users and gate NIGHT15 to MOV ≥ ₹599.",
+        })
+    with ai3:
+        render_insight_card({
+            "severity": "info",
+            "category": "Operational & Hour Leak",
+            "headline": f"Hour {hr3['Night Hour (IST)']} Carries Only {hr3['Share of Night (%)']:.1f}% of Volume & {hr3['Refund Rate (%)']:.2f}% Refunds",
+            "detail": f"00:00–02:00 captures 71.8% of night orders, whereas 03:00–04:00 runs at {hr3['Orders / Store-Hour']:.2f} orders/store-hour with the highest refund rate.",
+            "action": "Audit dark-store night picking QA and evaluate trimming 03:00–04:00 shift hours where staffing scales hourly.",
+        })
 
     d1, d2 = st.columns(2)
     with d1:
@@ -469,7 +548,24 @@ elif page == "Night Delivery Loss Detector":
         fig_sc.add_hline(y=0, line_dash="dash", line_color=PALETTE["green"], annotation_text="Break-Even (₹0)")
         st.plotly_chart(apply_plotly_theme(fig_sc, height=360), width="stretch")
 
-    t_cd, t_hr, t_st, t_sn = st.tabs(["Main Cost Drivers", "Night Hours (00–04 IST)", "All 16 Night Stores", "Zero & Lowest-Volume Store-Nights"])
+    t_uo, t_cd, t_hr, t_st, t_sn = st.tabs(["Unprofitable Orders & Cities", "Main Cost Drivers", "Night Hours (00–04 IST)", "All 16 Night Stores", "Zero & Lowest-Volume Store-Nights"])
+    with t_uo:
+        uc1, uc2 = st.columns([1.0, 1.15])
+        with uc1:
+            fig_ul = go.Figure()
+            fig_ul.add_trace(go.Bar(
+                x=unprof_city["City"], y=unprof_city["Unprofitable Share (%)"],
+                marker_color=[PALETTE["red"] if v > 70 else PALETTE["amber"] for v in unprof_city["Unprofitable Share (%)"]],
+                text=[f"{v:.1f}%" for v in unprof_city["Unprofitable Share (%)"]], textposition="outside",
+                name="Unprofitable Share (%)",
+            ))
+            fig_ul.update_layout(title="Share of Unprofitable Night Orders by City (%)", yaxis_title="% of Night Orders (Net CM < 0)", yaxis_range=[0, 108])
+            st.plotly_chart(apply_plotly_theme(fig_ul, height=340), width="stretch")
+        with uc2:
+            st.markdown("**City-Level Night Losses & Unprofitable Order Breakdown**")
+            st.dataframe(unprof_city, width="stretch", hide_index=True)
+        st.markdown("**Top 25 Most Unprofitable Individual Night Orders (Actual Verified Records)**")
+        st.dataframe(loss["worst_orders_sample"], width="stretch", hide_index=True)
     with t_cd:
         st.dataframe(loss["cost_drivers"], width="stretch", hide_index=True)
     with t_hr:
@@ -484,34 +580,47 @@ elif page == "Night Delivery Loss Detector":
 
 
 # =============================================================================
-# 5. FREE DELIVERY EXPERIMENT ANALYZER (SECTION 9 + BONUS 1 & 2)
+# 5. FREE DELIVERY EXPERIMENT ANALYZER (+ BONUS 1 & 2)
 # =============================================================================
-elif page == "Free Delivery Experiment":
+elif page == "Free Delivery Experiment Analyzer":
     exp = get_experiment_data(engine)
     fc = get_forecast_data(engine)
     eff = exp["effects"]
     ord_r = eff[eff["Metric"] == "Night Orders / Assigned User"].iloc[0]
+    rev_r = eff[eff["Metric"] == "Night Net Revenue / Assigned User"].iloc[0]
     vm_r = eff[eff["Metric"] == "Night Var. Margin / Assigned User"].iloc[0]
     w16_r = exp["weekly"].iloc[-1]
 
     render_page_hero(
-        kicker="Section 9 · Randomized Controlled Trial Readout",
+        kicker="Module 4 · Free Delivery Experiment Analyzer",
         title="Free Delivery Experiment Analyzer (`free_delivery` vs. `control`)",
-        desc="42,000 assigned users across Weeks 9–16 with SRM & pre-launch AA checks, Welch + 1,500-resample Bootstrap 95% CIs, weekly novelty decay, daytime spillover test, and 4-week forecast.",
+        desc="42,000 assigned users across Weeks 9–16 comparing Free Delivery vs. Control across orders, net revenue, contribution margin, novelty decay, daytime spillover, and 4-week forecast.",
         live_badge=f"SRM p = {exp['srm']['p_value']:.3f} · AA p = {exp['aa_orders']['p_value']:.3f}",
     )
 
     e1, e2, e3, e4, e5 = st.columns(5)
     with e1:
-        render_kpi_card("Orders / Assigned User", f"{ord_r['fd_mean']:.4f} vs {ord_r['ctrl_mean']:.4f}", f"{ord_r['rel_lift_pct']:+.2f}% Lift", "neu", f"p = {ord_r['p_value']:.1e}")
+        render_kpi_card("Order Impact / User", f"{ord_r['fd_mean']:.4f} vs {ord_r['ctrl_mean']:.4f}", f"{ord_r['rel_lift_pct']:+.2f}% Lift", "neu", f"+{exp['incremental_orders']:,.0f} inc. orders (p={ord_r['p_value']:.1e})")
     with e2:
-        render_kpi_card("Incremental Orders", f"+{exp['incremental_orders']:,.0f}", "FD Arm (8 Wks)", "neu", f"{exp['fd_orders_tot']:,} FD vs {exp['ct_orders_tot']:,} Ctrl")
+        render_kpi_card("Net Revenue Impact", fmt_inr(exp["total_revenue_impact_inr"]), f"₹{rev_r['abs_diff']:+.2f}/user ({rev_r['rel_lift_pct']:+.1f}%)", "neg", f"p = {rev_r['p_value']:.4f} (FD vs Ctrl)")
     with e3:
-        render_kpi_card("Week 16 Steady Lift", f"{w16_r['Order Lift (%)']:+.2f}%", "Novelty Vanished", "neg", f"p = {w16_r['p_value']:.3f} · {exp['novelty_slope_pp_wk']:.2f} pp/wk")
+        render_kpi_card("Contribution Margin Impact", fmt_inr(exp["total_margin_impact_inr"]), f"₹{vm_r['abs_diff']:+.2f}/user ({vm_r['rel_lift_pct']:+.1f}%)", "neg", f"p = {vm_r['p_value']:.1e} (Var. Margin)")
     with e4:
-        render_kpi_card("Financial Impact (FD)", fmt_inr(exp["total_margin_impact_inr"]), f"₹{vm_r['abs_diff']:+.2f}/user", "neg", f"{vm_r['rel_lift_pct']:+.1f}% Var. Margin")
+        render_kpi_card("Week 16 Steady Lift", f"{w16_r['Order Lift (%)']:+.2f}%", "Novelty Vanished", "neg", f"p = {w16_r['p_value']:.3f} · {exp['novelty_slope_pp_wk']:.2f} pp/wk")
     with e5:
         render_kpi_card("SRM Balance", f"{exp['srm']['pct_fd']:.2f}% FD", "PASS", "pos", f"χ² = {exp['srm']['chi2']:.2f}, p = {exp['srm']['p_value']:.3f}")
+
+    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+    render_insight_card({
+        "severity": "danger",
+        "category": "Experiment Verdict & Recommendation",
+        "headline": "STOP Free Delivery Immediately — Novelty Decayed to -0.03% While Burning Revenue & Contribution Margin",
+        "detail": (
+            f"While pooled orders rose +{ord_r['rel_lift_pct']:.2f}% (+{exp['incremental_orders']:,.0f} orders), the lift was a short-lived novelty spike that collapsed from +36.6% (W9) to {w16_r['Order Lift (%)']:+.2f}% (W16, p={w16_r['p_value']:.3f}). "
+            f"Meanwhile, Free Delivery reduced Net Revenue by {fmt_inr(exp['total_revenue_impact_inr'])} (₹{rev_r['abs_diff']:+.2f}/user, {rev_r['rel_lift_pct']:+.1f}%) and destroyed {fmt_inr(exp['total_margin_impact_inr'])} in contribution margin (₹{vm_r['abs_diff']:+.2f}/user), with zero conversion or AOV lift."
+        ),
+        "action": "Reinstate the ₹25 night delivery fee across 100% of users on Day 1 of Week 17 and shift incentives to AOV-accretive MOV ≥ ₹599 thresholds.",
+    })
 
     et1, et2, et3, et4 = st.tabs(["Treatment Effects & Novelty Decay", "Randomization & City Heterogeneity", "Daytime Halo Check (Bonus 1)", "4-Week Demand Forecast (Bonus 2)"])
     with et1:
@@ -519,7 +628,7 @@ elif page == "Free Delivery Experiment":
         with ec1:
             st.plotly_chart(build_novelty_decay_chart(exp), width="stretch")
         with ec2:
-            pf = eff[eff["Metric"].isin(["Night GMV / Assigned User", "Night Orders / Assigned User", "Night Conversion (≥1 Night Order)", "Night AOV (GMV / Order)", "Night Var. Margin / Assigned User", "Night Var. Margin / Order"])].copy()
+            pf = eff[eff["Metric"].isin(["Night GMV / Assigned User", "Night Orders / Assigned User", "Night Conversion (≥1 Night Order)", "Night AOV (GMV / Order)", "Night Net Revenue / Assigned User", "Night Var. Margin / Assigned User", "Night Var. Margin / Order"])].copy()
             pf["eh"] = (pf["ci_hi"] / pf["ctrl_mean"] * 100.0) - pf["rel_lift_pct"]
             pf["el"] = pf["rel_lift_pct"] - (pf["ci_lo"] / pf["ctrl_mean"] * 100.0)
             fig_f = go.Figure(
@@ -537,7 +646,7 @@ elif page == "Free Delivery Experiment":
         disp = eff[["Metric", "Estimand", "fd_mean", "ctrl_mean", "abs_diff", "rel_lift_pct", "ci_lo", "ci_hi", "p_value"]].copy()
         disp.columns = ["Metric", "Estimand", "Free Delivery", "Control", "Abs Lift", "Rel Lift (%)", "95% CI Low", "95% CI High", "p-value"]
         st.dataframe(disp, width="stretch", hide_index=True)
-        st.caption("Causal Note: ITT metrics across all 42,000 assigned users are unbiased. Conditional metrics (AOV, Frequency, Repeat Rate, Var. Margin/Order) condition on post-treatment ordering; because Night Conversion is statistically flat (p=0.377), selection distortion is minimal, and unbiased ITT Var. Margin/User (-₹12.48/user) confirms value destruction.")
+        st.caption("Causal Note: ITT metrics across all 42,000 assigned users are unbiased. Conditional metrics (AOV, Frequency, Repeat Rate, Net Revenue/Order, Var. Margin/Order) condition on post-treatment ordering; because Night Conversion is statistically flat (p=0.377), selection distortion is minimal, and unbiased ITT Net Revenue/User (-₹6.20) & Var. Margin/User (-₹12.48) confirm value destruction.")
 
     with et2:
         rb1, rb2 = st.columns(2)
@@ -579,63 +688,79 @@ elif page == "Free Delivery Experiment":
 
 
 # =============================================================================
-# 6. WHAT-IF BUSINESS SIMULATOR (SECTION 10)
+# 6. WHAT-IF SIMULATOR
 # =============================================================================
 elif page == "What-If Simulator":
     render_page_hero(
-        kicker="Section 10 · Hypothetical Scenario Engine",
+        kicker="Module 5 · What-If Simulator",
         title="What-If Business & Unit Economics Simulator",
-        desc="Stress-test rider cost shocks (+10% / -5%), delivery fees, free-delivery campaign share, night delivery expansion (up to 7 stores/city), and city operations against actual historical baseline.",
+        desc="Simulate changes in delivery fees, discounts, rider & store costs, order demand shocks, and city dark-store footprints to project Net Revenue and Contribution Margin.",
         live_badge="Historical Data Preserved Read-Only",
     )
 
     st.markdown(
-        '<div class="hypo-banner"><b>HYPOTHETICAL SCENARIO MODE:</b> Historical actuals (Weeks 9–16) are strictly read-only and never overwritten. All simulated values below reflect your explicit parameter assumptions applied to historical orders.</div>',
+        '<div class="hypo-banner"><b>HYPOTHETICAL SCENARIO MODE:</b> Historical actuals (Weeks 9–16) are strictly read-only and never overwritten. All simulated revenue and contribution margin projections below reflect your slider assumptions applied to historical orders.</div>',
         unsafe_allow_html=True,
     )
 
-    if "whatif" not in st.session_state:
-        st.session_state.whatif = {
-            "rider_pct": 0.0, "fee": 25.0, "fd_share": 0.0,
+    def _apply_preset(cfg: Dict[str, Any]) -> None:
+        st.session_state["sim_scope"] = cfg["scope"]
+        st.session_state["sim_rider"] = float(cfg["rider_pct"])
+        st.session_state["sim_disc"] = float(cfg["disc_pct"])
+        st.session_state["sim_fee"] = float(cfg["fee"])
+        st.session_state["sim_fd"] = float(cfg["fd_share"])
+        st.session_state["sim_store_cost"] = float(cfg["store_cost"])
+        st.session_state["sim_promo"] = cfg["promo"]
+        st.session_state["sim_st_blr"] = int(cfg["stores"]["Bengaluru"])
+        st.session_state["sim_st_mum"] = int(cfg["stores"]["Mumbai"])
+        st.session_state["sim_st_ggn"] = int(cfg["stores"]["Gurugram"])
+        st.session_state["sim_st_hyd"] = int(cfg["stores"]["Hyderabad"])
+        st.session_state["sim_shock"] = float(cfg["shock"])
+        st.session_state["sim_ref"] = float(cfg["ref"])
+
+    if "sim_scope" not in st.session_state:
+        _apply_preset({
+            "rider_pct": 0.0, "disc_pct": 0.0, "fee": 25.0, "fd_share": 0.0, "store_cost": 2300.0,
             "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 0, "Hyderabad": 0},
             "promo": "Gate NIGHT15 at MOV ≥ ₹599", "scope": "Night Only", "shock": 0.0, "ref": 0.0,
-        }
+        })
 
     b1, b2, b3, b4, b5 = st.columns(5)
     if b1.button("CFO Turnaround", width="stretch", type="primary"):
-        st.session_state.whatif = {"rider_pct": 0.0, "fee": 25.0, "fd_share": 0.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 0, "Hyderabad": 0}, "promo": "Gate NIGHT15 at MOV ≥ ₹599", "scope": "Night Only", "shock": 0.0, "ref": 0.0}
+        _apply_preset({"rider_pct": 0.0, "disc_pct": 0.0, "fee": 25.0, "fd_share": 0.0, "store_cost": 2300.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 0, "Hyderabad": 0}, "promo": "Gate NIGHT15 at MOV ≥ ₹599", "scope": "Night Only", "shock": 0.0, "ref": 0.0})
     if b2.button("Rider Cost +10%", width="stretch"):
-        st.session_state.whatif = {"rider_pct": 10.0, "fee": 25.0, "fd_share": 50.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 4, "Hyderabad": 4}, "promo": "Current (Un-gated NIGHT15)", "scope": "All Orders (Night + Day)", "shock": 0.0, "ref": 0.0}
-    if b3.button("Rider Cost -5%", width="stretch"):
-        st.session_state.whatif = {"rider_pct": -5.0, "fee": 25.0, "fd_share": 50.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 4, "Hyderabad": 4}, "promo": "Current (Un-gated NIGHT15)", "scope": "All Orders (Night + Day)", "shock": 0.0, "ref": 0.0}
+        _apply_preset({"rider_pct": 10.0, "disc_pct": 0.0, "fee": 25.0, "fd_share": 50.0, "store_cost": 2300.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 4, "Hyderabad": 4}, "promo": "Current (Un-gated NIGHT15)", "scope": "All Orders (Night + Day)", "shock": 0.0, "ref": 0.0})
+    if b3.button("Cut Discounts -30%", width="stretch"):
+        _apply_preset({"rider_pct": 0.0, "disc_pct": -30.0, "fee": 25.0, "fd_share": 0.0, "store_cost": 2300.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 4, "Hyderabad": 4}, "promo": "Current (Un-gated NIGHT15)", "scope": "Night Only", "shock": 0.0, "ref": 0.0})
     if b4.button("Expand Night (All 28 Stores)", width="stretch"):
-        st.session_state.whatif = {"rider_pct": 0.0, "fee": 25.0, "fd_share": 0.0, "stores": {"Bengaluru": 7, "Mumbai": 7, "Gurugram": 7, "Hyderabad": 7}, "promo": "Current (Un-gated NIGHT15)", "scope": "Night Only", "shock": 0.0, "ref": 0.0}
+        _apply_preset({"rider_pct": 0.0, "disc_pct": 0.0, "fee": 25.0, "fd_share": 0.0, "store_cost": 2300.0, "stores": {"Bengaluru": 7, "Mumbai": 7, "Gurugram": 7, "Hyderabad": 7}, "promo": "Current (Un-gated NIGHT15)", "scope": "Night Only", "shock": 0.0, "ref": 0.0})
     if b5.button("100% Free Delivery", width="stretch"):
-        st.session_state.whatif = {"rider_pct": 0.0, "fee": 25.0, "fd_share": 100.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 4, "Hyderabad": 4}, "promo": "Current (Un-gated NIGHT15)", "scope": "Night Only", "shock": 0.0, "ref": 0.0}
+        _apply_preset({"rider_pct": 0.0, "disc_pct": 0.0, "fee": 25.0, "fd_share": 100.0, "store_cost": 2300.0, "stores": {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 4, "Hyderabad": 4}, "promo": "Current (Un-gated NIGHT15)", "scope": "Night Only", "shock": 0.0, "ref": 0.0})
 
-    wf = st.session_state.whatif
     cl, cr = st.columns([0.95, 1.55])
     with cl:
-        st.markdown('<div class="section-hdr">Scenario Controls</div>', unsafe_allow_html=True)
-        s_scope = st.radio("P&L Scope", ["Night Only", "All Orders (Night + Day)"], index=0 if wf["scope"] == "Night Only" else 1, horizontal=True)
-        s_rider = st.slider("Rider Cost Change (%)", -25.0, 30.0, float(wf["rider_pct"]), 1.0)
-        s_fee = st.slider("Paid Night Delivery Fee (₹)", 0.0, 45.0, float(wf["fee"]), 1.0)
-        s_fd = st.slider("Free Delivery Campaign Share (% of Users)", 0.0, 100.0, float(wf["fd_share"]), 5.0)
+        st.markdown('<div class="section-hdr">Scenario Controls (Fees, Discounts, Costs & Orders)</div>', unsafe_allow_html=True)
+        s_scope = st.radio("P&L Scope", ["Night Only", "All Orders (Night + Day)"], horizontal=True, key="sim_scope")
+        s_fee = st.slider("Paid Night Delivery Fee (₹)", 0.0, 45.0, step=1.0, key="sim_fee")
+        s_fd = st.slider("Free Delivery Campaign Share (% of Users)", 0.0, 100.0, step=5.0, key="sim_fd")
+        s_disc = st.slider("Discount Level Adjustment (%)", -100.0, 50.0, step=5.0, key="sim_disc")
         s_promo = st.selectbox(
             "NIGHT15 Promo Policy",
             ["Current (Un-gated NIGHT15)", "Gate NIGHT15 at MOV ≥ ₹599", "Retire NIGHT15"],
-            index=["Current (Un-gated NIGHT15)", "Gate NIGHT15 at MOV ≥ ₹599", "Retire NIGHT15"].index(wf["promo"]),
+            key="sim_promo",
         )
+        s_rider = st.slider("Rider Cost Change (%)", -25.0, 30.0, step=1.0, key="sim_rider")
+        s_store_cost = st.slider("Night Store Fixed Cost (₹ / Store-Night)", 1000.0, 4000.0, step=100.0, key="sim_store_cost")
+        s_shock = st.slider("Order Volume / Demand Change (%)", -30.0, 30.0, step=1.0, key="sim_shock")
         st.markdown("**Active Night Stores per City (0 = Paused · 4 = Current · 5–7 = Expansion)**")
         sc1, sc2 = st.columns(2)
-        st_blr = sc1.slider("Bengaluru Stores", 0, 7, int(wf["stores"]["Bengaluru"]))
-        st_mum = sc2.slider("Mumbai Stores", 0, 7, int(wf["stores"]["Mumbai"]))
-        st_ggn = sc1.slider("Gurugram Stores", 0, 7, int(wf["stores"]["Gurugram"]))
-        st_hyd = sc2.slider("Hyderabad Stores", 0, 7, int(wf["stores"]["Hyderabad"]))
+        st_blr = sc1.slider("Bengaluru Stores", 0, 7, key="sim_st_blr")
+        st_mum = sc2.slider("Mumbai Stores", 0, 7, key="sim_st_mum")
+        st_ggn = sc1.slider("Gurugram Stores", 0, 7, key="sim_st_ggn")
+        st_hyd = sc2.slider("Hyderabad Stores", 0, 7, key="sim_st_hyd")
         s_exp = st.slider("Incremental Demand per Expanded Store (%)", 0.0, 30.0, 12.0, 1.0)
         s_hub = st.slider("Hub Catchment Retention on Consolidation (%)", 50.0, 100.0, 90.0, 1.0)
-        s_shock = st.slider("Exogenous Demand Shock (%)", -20.0, 20.0, float(wf["shock"]), 1.0)
-        s_ref = st.select_slider("Refund Absorption (%)", options=[0.0, 22.0, 100.0], value=float(wf["ref"]))
+        s_ref = st.select_slider("Refund Absorption (%)", options=[0.0, 22.0, 100.0], key="sim_ref")
 
     sim_out = run_what_if_simulation(
         engine=engine,
@@ -647,36 +772,61 @@ elif page == "What-If Simulator":
         hub_retention_pct=s_hub,
         demand_shock_pct=s_shock,
         promo_policy=s_promo,
+        store_cost_per_night=s_store_cost,
         refund_absorption_pct=s_ref,
         scope_daypart=s_scope,
+        discount_change_pct=s_disc,
     )
     act, sim = sim_out["actual"], sim_out["simulated"]
 
     with cr:
-        st.markdown('<div class="section-hdr">Historical Actual vs. Hypothetical Simulated Results</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-hdr">Projected Revenue & Contribution Margin (Actual vs. Simulated)</div>', unsafe_allow_html=True)
+        kr1, kr2, kr3 = st.columns(3)
+        with kr1:
+            render_kpi_card("Actual 8-Wk Net Revenue", fmt_inr(act["rev_8w"]), f"₹{act['rev_per_order']:.2f}/ord", "neu", f"{act['orders_8w']:,} actual orders")
+        with kr2:
+            render_kpi_card("Projected 8-Wk Net Revenue", fmt_inr(sim["rev_8w"]), f"₹{sim['rev_per_order']:.2f}/ord", "pos" if sim["rev_delta_8w"] >= 0 else "warn", f"{sim['orders_8w']:,} projected orders")
+        with kr3:
+            render_kpi_card("Revenue Delta (Sim − Actual)", f"{'+' if sim['rev_delta_8w']>=0 else ''}{fmt_inr(sim['rev_delta_8w'])}", f"{'+' if sim['rev_delta_annualized']>=0 else ''}{fmt_inr(sim['rev_delta_annualized'])}/yr", "pos" if sim["rev_delta_8w"] >= 0 else "neg", "52-Wk Revenue Run-Rate")
+
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
         k1, k2, k3, k4 = st.columns(4)
         with k1:
             render_kpi_card("Historical Actual CM", fmt_inr(act["cm_8w"]), f"₹{act['cm_per_order']:+.2f}/ord", "pos" if act["cm_8w"] >= 0 else "neg", f"{act['orders_8w']:,} actual orders")
         with k2:
-            render_kpi_card("Simulated 8-Wk CM", fmt_inr(sim["cm_8w"]), f"₹{sim['cm_per_order']:+.2f}/ord", "pos" if sim["cm_8w"] >= 0 else "neg", f"{sim['orders_8w']:,} sim orders")
+            render_kpi_card("Projected 8-Wk CM", fmt_inr(sim["cm_8w"]), f"₹{sim['cm_per_order']:+.2f}/ord", "pos" if sim["cm_8w"] >= 0 else "neg", f"{sim['active_night_stores']} night stores")
         with k3:
-            render_kpi_card("8-Wk Difference", f"{'+' if sim['delta_8w']>=0 else ''}{fmt_inr(sim['delta_8w'])}", "Sim − Actual", "pos" if sim["delta_8w"] >= 0 else "neg", f"{sim['active_night_stores']} night stores")
+            render_kpi_card("CM Difference (8-Wk)", f"{'+' if sim['delta_8w']>=0 else ''}{fmt_inr(sim['delta_8w'])}", "Sim − Actual", "pos" if sim["delta_8w"] >= 0 else "neg", f"BE {sim['night_breakeven_opsn']:.1f} ord/sn")
         with k4:
-            render_kpi_card("Annualized Impact", f"{'+' if sim['delta_annualized']>=0 else ''}{fmt_inr(sim['delta_annualized'])}", "52-Wk Run-Rate", "pos" if sim["delta_annualized"] >= 0 else "neg", f"BE {sim['night_breakeven_opsn']:.1f} ord/sn")
+            render_kpi_card("Annualized CM Impact", f"{'+' if sim['delta_annualized']>=0 else ''}{fmt_inr(sim['delta_annualized'])}", "52-Wk Run-Rate", "pos" if sim["delta_annualized"] >= 0 else "neg", f"Store ₹{s_store_cost:,.0f}/night")
 
         ct = sim_out["city_table"]
-        fig_s = go.Figure()
-        fig_s.add_trace(go.Bar(name="Historical Actual 8-Wk CM (₹)", x=ct["City"], y=ct["Actual 8-Wk CM (₹)"], marker_color=PALETTE["slate"]))
-        fig_s.add_trace(
-            go.Bar(
-                name="Simulated 8-Wk CM (₹)", x=ct["City"], y=ct["Simulated 8-Wk CM (₹)"],
-                marker_color=[PALETTE["green"] if v >= 0 else PALETTE["red"] for v in ct["Simulated 8-Wk CM (₹)"]],
-                text=[fmt_inr(v) for v in ct["Simulated 8-Wk CM (₹)"]], textposition="outside",
+        sim_t1, sim_t2 = st.tabs(["Contribution Margin Projection", "Net Revenue Projection"])
+        with sim_t1:
+            fig_s = go.Figure()
+            fig_s.add_trace(go.Bar(name="Historical Actual 8-Wk CM (₹)", x=ct["City"], y=ct["Actual 8-Wk CM (₹)"], marker_color=PALETTE["slate"]))
+            fig_s.add_trace(
+                go.Bar(
+                    name="Projected 8-Wk CM (₹)", x=ct["City"], y=ct["Simulated 8-Wk CM (₹)"],
+                    marker_color=[PALETTE["green"] if v >= 0 else PALETTE["red"] for v in ct["Simulated 8-Wk CM (₹)"]],
+                    text=[fmt_inr(v) for v in ct["Simulated 8-Wk CM (₹)"]], textposition="outside",
+                )
             )
-        )
-        fig_s.add_hline(y=0, line_color="#94A3B8")
-        fig_s.update_layout(barmode="group", title=f"Actual vs. Simulated 8-Week Contribution Margin ({s_scope})", yaxis_title="Contribution Margin (₹)")
-        st.plotly_chart(apply_plotly_theme(fig_s, height=375), width="stretch")
+            fig_s.add_hline(y=0, line_color="#94A3B8")
+            fig_s.update_layout(barmode="group", title=f"Actual vs. Projected 8-Week Contribution Margin ({s_scope})", yaxis_title="Contribution Margin (₹)")
+            st.plotly_chart(apply_plotly_theme(fig_s, height=360), width="stretch")
+        with sim_t2:
+            fig_r = go.Figure()
+            fig_r.add_trace(go.Bar(name="Actual 8-Wk Net Revenue (₹)", x=ct["City"], y=ct["Actual 8-Wk Net Rev (₹)"], marker_color=PALETTE["slate"]))
+            fig_r.add_trace(
+                go.Bar(
+                    name="Projected 8-Wk Net Revenue (₹)", x=ct["City"], y=ct["Simulated 8-Wk Net Rev (₹)"],
+                    marker_color=PALETTE["blue"],
+                    text=[fmt_inr(v) for v in ct["Simulated 8-Wk Net Rev (₹)"]], textposition="outside",
+                )
+            )
+            fig_r.update_layout(barmode="group", title=f"Actual vs. Projected 8-Week Net Revenue ({s_scope})", yaxis_title="Net Revenue (₹)")
+            st.plotly_chart(apply_plotly_theme(fig_r, height=360), width="stretch")
 
     st.dataframe(sim_out["city_table"], width="stretch", hide_index=True)
 

@@ -32,6 +32,7 @@ def run_what_if_simulation(
     store_cost_per_night: Optional[float] = None,
     refund_absorption_pct: float = 0.0,
     scope_daypart: str = "Night Only",
+    discount_change_pct: float = 0.0,
 ) -> Dict[str, Any]:
     """Run order-level what-if simulation against actual post-launch (Weeks 9–16) baseline."""
     post = engine.delivered[engine.delivered["since_launch_bool"]].copy()
@@ -48,6 +49,8 @@ def run_what_if_simulation(
     # --- 1. HISTORICAL ACTUALS (NEVER MODIFIED) ---
     base_night_orders = int(len(post_night))
     base_day_orders = int(len(post_day))
+    base_night_rev = float(post_night["net_revenue"].sum())
+    base_day_rev = float(post_day["net_revenue"].sum())
     base_fixed = 16 * n_nights * engine.night_store_cost
     base_night_ref = float(post_night["refund_gmv_abs"].sum()) * (refund_absorption_pct / 100.0)
     base_day_ref = float(post_day["refund_gmv_abs"].sum()) * (refund_absorption_pct / 100.0)
@@ -55,12 +58,14 @@ def run_what_if_simulation(
     base_day_cm = float(post_day["variable_margin"].sum()) - base_day_ref
 
     # --- 2. ORDER-LEVEL HYPOTHETICAL NIGHT ECONOMICS ---
+    disc_mult = max(0.0, 1.0 + (discount_change_pct / 100.0))
     sim_disc = post_night["discount"].copy()
     if promo_policy == "Gate NIGHT15 at MOV ≥ ₹599":
         below = (post_night["promo_code"] == "NIGHT15") & (post_night["gmv"] < 599.0)
         sim_disc = sim_disc.where(~below, 0.0)
     elif promo_policy == "Retire NIGHT15":
         sim_disc = sim_disc.where(post_night["promo_code"] != "NIGHT15", 0.0)
+    sim_disc = (sim_disc * disc_mult).clip(lower=0.0, upper=post_night["gmv"])
 
     # Effective average delivery fee = paid_fee * (1 - free_delivery_share)
     fd_share = max(0.0, min(1.0, free_delivery_share_pct / 100.0))
@@ -79,11 +84,14 @@ def run_what_if_simulation(
     post_night["sim_rider"] = sim_night_rider
     post_night["sim_vm"] = sim_night_vm
 
-    # Optional Day rider-cost sensitivity (when scope_daypart == "All Orders (Night + Day)")
+    # Optional Day sensitivity (when scope_daypart == "All Orders (Night + Day)")
+    sim_day_disc = (post_day["discount"] * disc_mult).clip(lower=0.0, upper=post_day["gmv"])
+    sim_day_net_rev_s = engine.gross_margin_rate * (post_day["gmv"] - sim_day_disc) + post_day["delivery_fee"]
     sim_day_rider = post_day["rider_cost"] * rider_mult
+    sim_day_rev_tot = float(sim_day_net_rev_s.sum())
     sim_day_vm_tot = float(
         (
-            post_day["net_revenue"]
+            sim_day_net_rev_s
             - sim_day_rider
             - engine.packaging_cost
             - post_day["refund_gmv_abs"] * (refund_absorption_pct / 100.0)
@@ -94,6 +102,7 @@ def run_what_if_simulation(
 
     city_rows = []
     tot_sim_night_orders = 0.0
+    tot_sim_night_rev = 0.0
     tot_sim_night_vm = 0.0
     tot_sim_night_fixed = 0.0
     tot_sim_night_rider = 0.0
@@ -141,13 +150,16 @@ def run_what_if_simulation(
             store_mult = 1.0 + extra * (expansion_capture_per_extra_store_pct / 100.0)
 
         sim_orders = raw_city_orders * store_mult * (1.0 + demand_shock_pct / 100.0)
+        avg_sim_rev = float(c_df["sim_net_rev"].mean())
         avg_sim_vm = float(c_df["sim_vm"].mean())
         avg_sim_rider = float(c_df["sim_rider"].mean())
 
+        sim_rev_tot = sim_orders * avg_sim_rev
         sim_vm_tot = sim_orders * avg_sim_vm
         sim_fixed = active_stores * n_nights * sc_per_night
         sim_cm = sim_vm_tot - sim_fixed
 
+        act_rev = float(c_df["net_revenue"].sum())
         act_fixed = orig_stores * n_nights * engine.night_store_cost
         act_cm = (
             float(c_df["variable_margin"].sum())
@@ -157,10 +169,14 @@ def run_what_if_simulation(
 
         # Include day impact if user chose "All Orders (Night + Day)"
         c_day = post_day[post_day["city"] == city]
+        c_day_act_rev = float(c_day["net_revenue"].sum())
+        c_day_sim_disc = (c_day["discount"] * disc_mult).clip(lower=0.0, upper=c_day["gmv"])
+        c_day_sim_rev_s = engine.gross_margin_rate * (c_day["gmv"] - c_day_sim_disc) + c_day["delivery_fee"]
+        c_day_sim_rev = float(c_day_sim_rev_s.sum())
         c_day_act_cm = float(c_day["variable_margin"].sum()) - float(c_day["refund_gmv_abs"].sum()) * (refund_absorption_pct / 100.0)
         c_day_sim_cm = float(
             (
-                c_day["net_revenue"]
+                c_day_sim_rev_s
                 - c_day["rider_cost"] * rider_mult
                 - engine.packaging_cost
                 - c_day["refund_gmv_abs"] * (refund_absorption_pct / 100.0)
@@ -171,16 +187,21 @@ def run_what_if_simulation(
         be_opsn = (sc_per_night / avg_sim_vm) if (active_stores > 0 and avg_sim_vm > 0) else 0.0
 
         tot_sim_night_orders += sim_orders
+        tot_sim_night_rev += sim_rev_tot
         tot_sim_night_vm += sim_vm_tot
         tot_sim_night_fixed += sim_fixed
         tot_sim_night_rider += sim_orders * avg_sim_rider
 
         if scope_daypart == "All Orders (Night + Day)":
+            act_disp_rev = act_rev + c_day_act_rev
+            sim_disp_rev = sim_rev_tot + c_day_sim_rev
             act_disp_cm = act_cm + c_day_act_cm
             sim_disp_cm = sim_cm + c_day_sim_cm
             disp_orders_act = int(len(c_df) + len(c_day))
             disp_orders_sim = round(sim_orders + len(c_day))
         else:
+            act_disp_rev = act_rev
+            sim_disp_rev = sim_rev_tot
             act_disp_cm = act_cm
             sim_disp_cm = sim_cm
             disp_orders_act = int(len(c_df))
@@ -194,6 +215,8 @@ def run_what_if_simulation(
                 "Simulated 8-Wk Orders": disp_orders_sim,
                 "Night Ord / Store-Night": round(opsn, 2),
                 "Break-Even / Store-Night": round(be_opsn, 1),
+                "Actual 8-Wk Net Rev (₹)": round(act_disp_rev, 0),
+                "Simulated 8-Wk Net Rev (₹)": round(sim_disp_rev, 0),
                 "Sim Night VM / Ord (₹)": round(avg_sim_vm, 2),
                 "Sim Night Store Cost (₹)": round(sim_fixed, 0),
                 "Actual 8-Wk CM (₹)": round(act_disp_cm, 0),
@@ -208,11 +231,15 @@ def run_what_if_simulation(
     if scope_daypart == "All Orders (Night + Day)":
         act_orders_out = base_night_orders + base_day_orders
         sim_orders_out = round(tot_sim_night_orders + base_day_orders)
+        act_rev_out = base_night_rev + base_day_rev
+        sim_rev_out = tot_sim_night_rev + sim_day_rev_tot
         act_cm_out = base_night_cm + base_day_cm
         sim_cm_out = tot_sim_night_cm + sim_day_vm_tot
     else:
         act_orders_out = base_night_orders
         sim_orders_out = round(tot_sim_night_orders)
+        act_rev_out = base_night_rev
+        sim_rev_out = tot_sim_night_rev
         act_cm_out = base_night_cm
         sim_cm_out = tot_sim_night_cm
 
@@ -222,6 +249,7 @@ def run_what_if_simulation(
         "scope_daypart": scope_daypart,
         "assumptions": {
             "rider_cost_change_pct": rider_cost_change_pct,
+            "discount_change_pct": discount_change_pct,
             "night_delivery_fee": night_delivery_fee,
             "free_delivery_share_pct": free_delivery_share_pct,
             "eff_night_fee": eff_night_fee,
@@ -235,6 +263,9 @@ def run_what_if_simulation(
         "city_table": pd.DataFrame(city_rows),
         "actual": {
             "orders_8w": act_orders_out,
+            "rev_8w": act_rev_out,
+            "rev_per_order": act_rev_out / act_orders_out if act_orders_out > 0 else 0.0,
+            "rev_annualized": act_rev_out * annual_mult,
             "cm_8w": act_cm_out,
             "cm_per_order": act_cm_out / act_orders_out if act_orders_out > 0 else 0.0,
             "cm_annualized": act_cm_out * annual_mult,
@@ -243,6 +274,11 @@ def run_what_if_simulation(
         },
         "simulated": {
             "orders_8w": sim_orders_out,
+            "rev_8w": sim_rev_out,
+            "rev_per_order": sim_rev_out / sim_orders_out if sim_orders_out > 0 else 0.0,
+            "rev_annualized": sim_rev_out * annual_mult,
+            "rev_delta_8w": sim_rev_out - act_rev_out,
+            "rev_delta_annualized": (sim_rev_out - act_rev_out) * annual_mult,
             "cm_8w": sim_cm_out,
             "cm_per_order": sim_cm_out / sim_orders_out if sim_orders_out > 0 else 0.0,
             "cm_annualized": sim_cm_out * annual_mult,
