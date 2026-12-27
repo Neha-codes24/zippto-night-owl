@@ -2,7 +2,6 @@
 
 **Challenge:** India AI Open 2026 — Data Analyst (Gen AI) Internship Challenge (AccioJob)  
 **Scope Completed:** M1 (Data Quality & Cleaning), M2 (Unit Economics), M3 (12 Business Questions), M4 (Experiment Readout), **M5 (Interactive AI Business Decision Dashboard)**, M6 (One-Page CFO Memo), M7 (AI Judgment), and Bonus Analysis (Bonus A & Bonus B).  
-**Live Public Dashboard:** https://zippto-night-owl.streamlit.app/  
 **GitHub Repository:** https://github.com/Neha-codes24/zippto-night-owl
 
 ---
@@ -114,7 +113,7 @@ All dependencies listed in `requirements.txt` are pure standard scientific Pytho
 
 ## 5. Interactive Dashboard (`M5_DASHBOARD`) & Live Deployment
 
-The live Streamlit platform (**https://zippto-night-owl.streamlit.app/**) connects read-only to the cleaned datasets in `data/CLEAN/` and `data/raw/cost_sheet.json` (zero dummy data) with synchronized **Sidebar + Top Quick Navigation** (works smoothly on both phones and laptops):
+The Streamlit platform (`M5_DASHBOARD/app.py`) connects read-only to the cleaned datasets in `data/CLEAN/` and `data/raw/cost_sheet.json` (zero dummy data) with synchronized **Sidebar + Top Quick Navigation** (works smoothly on both phones and laptops):
 
 1. **Main Analytics Dashboard** — Delivered orders, Net GMV, Net Revenue, Active Customers, AOV, On-Time Delivery, Refund Rate, Contribution Margin, interactive filters (period, cities, daypart, experiment arm), weekly trends, Night vs. Day waterfall, and hourly drill-down.
 2. **AI CFO Assistant** — Interactive CFO chat grounded strictly in verified Python/SQL metrics with optional Google Gemini / OpenAI API synthesis (configured safely via `.env` or Streamlit Secrets) and automatic 7-part grounded fallback when no API key is set, plus live read-only `SELECT` SQL support.
@@ -145,7 +144,7 @@ python M5_DASHBOARD/tests/test_ui_pages.py
 ## 6. Deliverable Quick-Index
 | Deliverable | Location |
 |---|---|
-| Interactive AI Dashboard (M5) | `M5_DASHBOARD/app.py` · Live: https://zippto-night-owl.streamlit.app/ |
+| Interactive AI Dashboard (M5) | `M5_DASHBOARD/app.py` (Deploy via Streamlit Community Cloud) |
 | Unit Economics Report & Tables | `M2_Unit_Economics/M2_Unit_Economics_Report.pdf`, `*.csv`, `unit_economics.sql` |
 | 12 Business Questions Excel & Report | `M3_Business_Questions/answers_with_queries.xlsx`, `M3_Business_Questions_Report.pdf` |
 | Experiment Readout & Statistical Table | `M4_Experiment_Readout/M4_Experiment_Readout.pdf`, `experiment_results.csv` |

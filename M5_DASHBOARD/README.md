@@ -48,7 +48,7 @@ Run automated verification tests:
 
 ## Public Deployment (Streamlit Community Cloud)
 
-- **Live Public URL:** https://zippto-night-owl.streamlit.app/
+- **Deploy Portal:** https://share.streamlit.io/
 - **Repository:** `Neha-codes24/zippto-night-owl`
 - **Branch:** `main`
 - **Main file path:** `M5_DASHBOARD/app.py`
