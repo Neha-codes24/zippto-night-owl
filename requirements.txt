@@ -1,5 +1,8 @@
-# Zippto Night Owl Analytics Project — Core Dependencies
-# Tested on Python 3.13 (Anaconda / standard venv)
+# Zippto Night Owl Analytics Project — Core & Dashboard Dependencies
+# Tested on Python 3.13 (Anaconda / standard venv) & Streamlit Community Cloud
+streamlit>=1.40.0
+plotly>=5.24.0
+requests>=2.31.0
 pandas>=2.2.0
 numpy>=2.0.0
 scipy>=1.14.0

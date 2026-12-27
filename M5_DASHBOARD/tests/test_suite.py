@@ -65,13 +65,16 @@ def main() -> None:
 
     check("Live SQL execution (12 queries)", len(sql_12) == 12, f"{len(sql_12)}/12 queries executed")
     q6_sql = sql_12[5]["result"]
-    q6_night = float(q6_sql[q6_sql["daypart"] == "Night"]["contribution_margin_per_order_inr"].iloc[0])
-    q6_day = float(q6_sql[q6_sql["daypart"] == "Day"]["contribution_margin_per_order_inr"].iloc[0])
+    p_col = "order_period" if "order_period" in q6_sql.columns else "daypart"
+    cm_col = "cm_per_order_inr" if "cm_per_order_inr" in q6_sql.columns else "contribution_margin_per_order_inr"
+    q6_night = float(q6_sql[q6_sql[p_col] == "Night"][cm_col].iloc[0])
+    q6_day = float(q6_sql[q6_sql[p_col] == "Day"][cm_col].iloc[0])
     q7_sql = sql_12[6]["result"]
+    q7_cm_col = "night_cm_per_order_inr" if "night_cm_per_order_inr" in q7_sql.columns else "contribution_margin_per_order_inr"
     check(
         "SQLite Q6 & Q7 exact numerical parity with Pandas",
-        abs(q6_night - (-21.52)) < 0.01 and abs(q6_day - 97.17) < 0.01 and q7_sql.iloc[0]["city"] == "Hyderabad" and abs(float(q7_sql.iloc[0]["contribution_margin_per_order_inr"]) - (-52.14)) < 0.01,
-        f"SQL Q6 Night=₹{q6_night:+.2f}, Day=₹{q6_day:+.2f}; Q7 #1={q7_sql.iloc[0]['city']} (₹{q7_sql.iloc[0]['contribution_margin_per_order_inr']:+.2f})",
+        abs(q6_night - (-21.52)) < 0.01 and abs(q6_day - 97.17) < 0.01 and q7_sql.iloc[0]["city"] == "Hyderabad" and abs(float(q7_sql.iloc[0][q7_cm_col]) - (-52.14)) < 0.01,
+        f"SQL Q6 Night=₹{q6_night:+.2f}, Day=₹{q6_day:+.2f}; Q7 #1={q7_sql.iloc[0]['city']} (₹{q7_sql.iloc[0][q7_cm_col]:+.2f})",
     )
     check("Night vs Day orders since launch (Q3)", k["night"]["orders"] == 29343 and k["orders"] == 173726 and abs(k["night_share_pct"] - 16.8904) < 0.01, f"Night {k['night']['orders']:,} / {k['orders']:,} ({k['night_share_pct']:.2f}%)")
     check("AOV Night vs Day (Q4)", abs(k["night"]["aov"] - 475.08) < 0.02 and abs(k["day"]["aov"] - 575.30) < 0.02, f"Night ₹{k['night']['aov']:.2f} vs Day ₹{k['day']['aov']:.2f}")
@@ -123,7 +126,7 @@ def main() -> None:
         ("Should we expand night delivery?", "Cleaned_orders_delivered + cleaned_stores + simulator (28 stores)", "No — expanding 16 -> 28 stores worsens 8-wk night CM; selective 8-store BLR+MUM flips profitable", lambda r: "No" in r["text"] and "28" in r["text"] and r["verified_metrics"]["expansion_cm"] < 0),
         ("Which business area needs immediate attention?", "Full Night Loss Detector + Experiment + Simulator", "Free delivery (-₹2.63L), Gurugram/Hyderabad (83.8% loss), NIGHT15 promo & 2.72% night refund rate", lambda r: "83.8%" in r["text"] and "2.72%" in r["text"]),
         ("What is our dark-store warehouse rent and competitor pricing?", "Schema & column availability audit (missing-data test)", "Explicitly states warehouse rent & competitor pricing are NOT in existing ZIPTTO datasets (no fabrication)", lambda r: "cannot answer" in r["text"].lower() and r["verified_metrics"].get("status") == "data_not_available"),
-        ("SELECT city, COUNT(*) AS night_orders FROM orders_delivered WHERE is_night='True' GROUP BY city ORDER BY night_orders DESC", "In-memory SQLite orders_delivered table", "Bengaluru 10,070 · Mumbai 8,973 · Gurugram 5,239 · Hyderabad 5,061", lambda r: r["table"] is not None and int(r["table"].iloc[0]["night_orders"]) == 10070),
+        ("SELECT city, COUNT(*) AS night_orders FROM orders_delivered WHERE is_night=1 GROUP BY city ORDER BY night_orders DESC", "In-memory SQLite orders_delivered table", "Bengaluru 10,070 · Mumbai 8,973 · Gurugram 5,239 · Hyderabad 5,061", lambda r: r["table"] is not None and int(r["table"].iloc[0]["night_orders"]) == 10070),
     ]
 
     for idx, (q, src, expected, validator) in enumerate(test_questions, 1):

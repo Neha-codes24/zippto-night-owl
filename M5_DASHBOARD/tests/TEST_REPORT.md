@@ -1,6 +1,6 @@
 # ZIPTTO INTELLIGENCE — Automated Verification & Test Report
 
-- **Generated:** 2026-12-27 05:10:37
+- **Generated:** 2026-12-27 16:49:38
 - **Total Checks Executed:** `35` (`35` PASSED, `0` FAILED)
 - **Source Integrity:** Connected read-only to existing `DATA/CLEAN` & `DATA/RAW/cost_sheet.json` (0 dummy records).
 
@@ -8,16 +8,16 @@
 
 | Dataset | Path | Records Loaded | Columns | Status |
 | --- | --- | ---: | ---: | --- |
-| `Cleaned_orders_delivered.csv` | `M1_Data_Quality/CLEAN/Cleaned_orders_delivered.csv` | `316,981` | `21` | Connected (Read-Only) |
-| `Cleaned_refunds.csv` | `M1_Data_Quality/CLEAN/Cleaned_refunds.csv` | `10,005` | `22` | Connected (Read-Only) |
-| `Cleaned_orders.csv` | `M1_Data_Quality/CLEAN/Cleaned_orders.csv` | `335,647` | `21` | Connected (Read-Only) |
-| `Cleaned_customers.csv` | `M1_Data_Quality/CLEAN/Cleaned_customers.csv` | `42,000` | `3` | Connected (Read-Only) |
-| `cleaned_stores.csv` | `M1_Data_Quality/CLEAN/cleaned_stores.csv` | `28` | `3` | Connected (Read-Only) |
-| `Cleaned_riders.csv` | `M1_Data_Quality/CLEAN/Cleaned_riders.csv` | `240` | `2` | Connected (Read-Only) |
-| `Cleaned_experiment_assignment.csv` | `M1_Data_Quality/CLEAN/Cleaned_experiment_assignment.csv` | `42,000` | `3` | Connected (Read-Only) |
-| `Cleaned_cost_rider_by_hour.csv` | `M1_Data_Quality/CLEAN/Cleaned_cost_rider_by_hour.csv` | `24` | `2` | Connected (Read-Only) |
-| `cost_sheet.json (RAW)` | `M1_Data_Quality/RAW/cost_sheet.json` | `1` | `4` | Connected (Read-Only) |
-| `orders.csv (RAW audit)` | `M1_Data_Quality/RAW/orders.csv` | `340,249` | `15` | Connected (Read-Only) |
+| `Cleaned_orders_delivered.csv` | `data/CLEAN/Cleaned_orders_delivered.csv` | `316,981` | `21` | Connected (Read-Only) |
+| `Cleaned_refunds.csv` | `data/CLEAN/Cleaned_refunds.csv` | `10,005` | `22` | Connected (Read-Only) |
+| `Cleaned_orders.csv` | `data/CLEAN/Cleaned_orders.csv` | `335,647` | `21` | Connected (Read-Only) |
+| `Cleaned_customers.csv` | `data/CLEAN/Cleaned_customers.csv` | `42,000` | `3` | Connected (Read-Only) |
+| `cleaned_stores.csv` | `data/CLEAN/cleaned_stores.csv` | `28` | `3` | Connected (Read-Only) |
+| `Cleaned_riders.csv` | `data/CLEAN/Cleaned_riders.csv` | `240` | `2` | Connected (Read-Only) |
+| `Cleaned_experiment_assignment.csv` | `data/CLEAN/Cleaned_experiment_assignment.csv` | `42,000` | `3` | Connected (Read-Only) |
+| `Cleaned_cost_rider_by_hour.csv` | `data/CLEAN/Cleaned_cost_rider_by_hour.csv` | `24` | `2` | Connected (Read-Only) |
+| `cost_sheet.json (RAW)` | `data/raw/cost_sheet.json` | `1` | `4` | Connected (Read-Only) |
+| `orders.csv (RAW audit)` | `data/raw/orders.csv` | `340,249` | `15` | Connected (Read-Only) |
 
 ## 2. Core Engine, Metrics, Experiment & Simulator Tests
 
@@ -62,4 +62,4 @@
 | 9 | Should we expand night delivery? | Cleaned_orders_delivered + cleaned_stores + simulator (28 stores) | No — expanding 16 -> 28 stores worsens 8-wk night CM; selective 8-store BLR+MUM flips profitable | **1. Direct Conclusion:** **No — do NOT expand night delivery broadly right now.** Expanding from 16 to all 28 stores worsens 8-week losses to **`-₹12.9... | **PASS** |
 | 10 | Which business area needs immediate attention? | Full Night Loss Detector + Experiment + Simulator | Free delivery (-₹2.63L), Gurugram/Hyderabad (83.8% loss), NIGHT15 promo & 2.72% night refund rate | **1. Direct Conclusion:** Night delivery loses **`₹-21.52/order`** (**`₹-631,513`** over 8 weeks vs Day **`+₹97.17/order`**) due to **four compounding l... | **PASS** |
 | 11 | What is our dark-store warehouse rent and competitor pricing? | Schema & column availability audit (missing-data test) | Explicitly states warehouse rent & competitor pricing are NOT in existing ZIPTTO datasets (no fabrication) | **1. Direct Conclusion:** The existing ZIPTTO datasets cannot answer this question because **dark-store lease/rent breakdown beyond the flat ₹2,300/stor... | **PASS** |
-| 12 | SELECT city, COUNT(*) AS night_orders FROM orders_delivered WHERE is_night='True' GROUP BY city ORDER BY night_orders DESC | In-memory SQLite orders_delivered table | Bengaluru 10,070 · Mumbai 8,973 · Gurugram 5,239 · Hyderabad 5,061 | **1. Direct Conclusion:** Executed live read-only SQL against the verified ZIPTTO SQLite database (4 rows × 2 columns). | **PASS** |
+| 12 | SELECT city, COUNT(*) AS night_orders FROM orders_delivered WHERE is_night=1 GROUP BY city ORDER BY night_orders DESC | In-memory SQLite orders_delivered table | Bengaluru 10,070 · Mumbai 8,973 · Gurugram 5,239 · Hyderabad 5,061 | **1. Direct Conclusion:** Executed live read-only SQL against the verified ZIPTTO SQLite database (4 rows × 2 columns). | **PASS** |

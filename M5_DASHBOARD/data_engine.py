@@ -165,8 +165,9 @@ class ZipttoDataEngine:
             self.refunds["since_launch"].astype(str).str.lower() == "true"
         )
 
-        self.orders_delivered_raw = pd.read_csv(self.paths["orders_delivered"])
-        self.delivered = self._build_enriched_delivered(self.orders_delivered_raw)
+        orders_delivered_raw = pd.read_csv(self.paths["orders_delivered"])
+        self.orders_delivered_raw_ncols: int = len(orders_delivered_raw.columns)
+        self.delivered = self._build_enriched_delivered(orders_delivered_raw)
 
         # Audit Cleaned_orders.csv status distribution
         status_col = pd.read_csv(self.paths["orders_all"], usecols=["status"])["status"]
@@ -174,8 +175,9 @@ class ZipttoDataEngine:
             str(k): int(v) for k, v in status_col.value_counts().items()
         }
 
-        # Build in-memory SQLite analytical database
-        self.conn = self._build_sqlite_connection()
+        # Build in-memory SQLite analytical database (then free duplicate raw DataFrame to save cloud RAM)
+        self.conn = self._build_sqlite_connection(orders_delivered_raw)
+        del orders_delivered_raw
 
         # Metadata
         self.cities: List[str] = sorted(self.stores["city"].unique().tolist())
@@ -251,23 +253,26 @@ class ZipttoDataEngine:
 
         return df
 
-    def _build_sqlite_connection(self) -> sqlite3.Connection:
+    def _build_sqlite_connection(self, orders_delivered_raw: pd.DataFrame) -> sqlite3.Connection:
         conn = sqlite3.connect(":memory:", check_same_thread=False)
 
-        def _stringify_bools(df_in: pd.DataFrame) -> pd.DataFrame:
+        def _normalize_bools_to_int(df_in: pd.DataFrame) -> pd.DataFrame:
             out = df_in.copy()
             for col in out.columns:
                 if out[col].dtype == bool or str(out[col].dtype) == "boolean":
-                    out[col] = out[col].map({True: "True", False: "False"})
+                    out[col] = out[col].astype(int)
+                elif col in {"is_night", "since_launch", "night_enabled", "is_test"}:
+                    out[col] = out[col].astype(str).str.lower().eq("true").astype(int)
             return out
 
-        _stringify_bools(self.orders_delivered_raw).to_sql(
+        _normalize_bools_to_int(orders_delivered_raw).to_sql(
             "orders_delivered", conn, index=False, if_exists="replace"
         )
-        _stringify_bools(
+        _normalize_bools_to_int(
             self.refunds.drop(columns=["refund_gmv_abs", "is_night_bool", "since_launch_bool"])
-        ).to_sql("refunds", conn, index=False, if_exists="replace")
-        _stringify_bools(self.stores.drop(columns=["night_enabled_bool"])).to_sql(
+        ).to_sql("refunds_cleaned", conn, index=False, if_exists="replace")
+        conn.execute("CREATE VIEW IF NOT EXISTS refunds AS SELECT * FROM refunds_cleaned")
+        _normalize_bools_to_int(self.stores.drop(columns=["night_enabled_bool"])).to_sql(
             "stores", conn, index=False, if_exists="replace"
         )
         self.riders.to_sql("riders", conn, index=False, if_exists="replace")
@@ -279,6 +284,9 @@ class ZipttoDataEngine:
         )
         self.cost_rider_by_hour.to_sql(
             "cost_rider_by_hour", conn, index=False, if_exists="replace"
+        )
+        pd.DataFrame([self.cost_sheet]).to_sql(
+            "cost_sheet", conn, index=False, if_exists="replace"
         )
 
         if "raw_orders" in self.paths:
@@ -293,7 +301,7 @@ class ZipttoDataEngine:
         conn.execute("CREATE INDEX idx_deliv_oid ON orders_delivered(order_id)")
         conn.execute("CREATE INDEX idx_deliv_cid ON orders_delivered(customer_id)")
         conn.execute("CREATE INDEX idx_deliv_dt ON orders_delivered(created_at)")
-        conn.execute("CREATE INDEX idx_ref_base ON refunds(base_order_id)")
+        conn.execute("CREATE INDEX idx_ref_base ON refunds_cleaned(base_order_id)")
         conn.commit()
         return conn
 
@@ -329,9 +337,15 @@ class ZipttoDataEngine:
             if "raw_orders" in stmt and "raw_orders" not in self.paths:
                 continue
             comment = next(
-                (ln.lstrip("- ").strip() for ln in stmt.splitlines() if ln.strip().startswith("-- Q")),
+                (
+                    ln.lstrip("- ").strip()
+                    for ln in stmt.splitlines()
+                    if ln.strip().startswith(("-- Q", "-- [Q"))
+                ),
                 f"Q{idx}",
             )
+            if comment.startswith("[Q") and "]" in comment:
+                comment = comment.split("]", 1)[1].strip()
             results.append(
                 {"q_num": idx, "title": comment, "sql": stmt + ";", "result": self.run_sql(stmt)}
             )
@@ -1048,7 +1062,7 @@ class ZipttoDataEngine:
     def get_source_audit_summary(self) -> pd.DataFrame:
         rows = []
         spec = [
-            ("Cleaned_orders_delivered.csv", "orders_delivered", len(self.delivered), len(self.orders_delivered_raw.columns)),
+            ("Cleaned_orders_delivered.csv", "orders_delivered", len(self.delivered), self.orders_delivered_raw_ncols),
             ("Cleaned_refunds.csv", "refunds", len(self.refunds), len(self.refunds.columns) - 3),
             ("Cleaned_orders.csv", "orders_all", sum(self.cleaned_status_counts.values()), 21),
             ("Cleaned_customers.csv", "customers", len(self.customers), 3),

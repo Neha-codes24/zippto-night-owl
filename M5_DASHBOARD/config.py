@@ -31,6 +31,7 @@ def _discover_dir_containing(filename: str, preferred_dirs: list[Path]) -> Path:
 CLEAN_DIR = _discover_dir_containing(
     "Cleaned_orders_delivered.csv",
     [
+        PROJECT_ROOT / "data" / "CLEAN",
         PROJECT_ROOT / "DATA" / "CLEAN",
         PROJECT_ROOT / "M1_Data_Quality" / "CLEAN",
         PROJECT_ROOT / "M1_DATA_QUALITY" / "CLEAN",
@@ -42,6 +43,7 @@ CLEAN_DIR = _discover_dir_containing(
 RAW_DIR = _discover_dir_containing(
     "cost_sheet.json",
     [
+        PROJECT_ROOT / "data" / "raw",
         PROJECT_ROOT / "DATA" / "RAW",
         PROJECT_ROOT / "M1_Data_Quality" / "RAW",
         PROJECT_ROOT / "M1_DATA_QUALITY" / "RAW",
@@ -53,6 +55,7 @@ RAW_DIR = _discover_dir_containing(
 SQL_DIR = _discover_dir_containing(
     "12_business_questions.sql",
     [
+        PROJECT_ROOT / "M3_Business_Questions",
         PROJECT_ROOT / "sql",
         PROJECT_ROOT / "M3_BUSINESS_QUESTIONS",
         PROJECT_ROOT / "M2_Unit_Economic",
